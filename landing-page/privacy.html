@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta
+    name="description"
+    content="Privacy Policy and Cloud Data Deletion instructions for Help Myself (com.sagormajomder.helpmyself), including Google Sign-In and Google Drive appDataFolder limited-use disclosures."
+  >
+  <title>Privacy Policy — Help Myself</title>
+  <link rel="icon" type="image/png" href="assets/favicon.png">
+  <link rel="stylesheet" href="styles.css">
+  <script src="nav.js" defer></script>
+</head>
+<body>
+  <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand-link" href="index.html">
+        <img
+          src="assets/icon.png"
+          alt=""
+          class="brand-icon"
+          width="36"
+          height="36"
+        >
+        <span>Help Myself</span>
+      </a>
+
+      <nav class="site-nav" aria-label="Primary">
+        <button
+          class="menu-button"
+          type="button"
+          popovertarget="site-menu"
+          popovertargetaction="toggle"
+          aria-controls="site-menu"
+        >
+          <svg
+            class="menu-icon"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <line x1="4" y1="7" x2="20" y2="7"></line>
+            <line x1="4" y1="12" x2="20" y2="12"></line>
+            <line x1="4" y1="17" x2="20" y2="17"></line>
+          </svg>
+          <span>Menu</span>
+        </button>
+
+        <ul id="site-menu" class="site-menu" popover="auto">
+          <li><a href="index.html">Home</a></li>
+          <li><a href="index.html#features">Features</a></li>
+          <li><a href="privacy.html" aria-current="page">Privacy Policy</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <section class="policy-hero">
+    <div class="container">
+      <p class="eyebrow">
+        <span class="eyebrow-dot" aria-hidden="true"></span>
+        <span>Legal &amp; Data Safety</span>
+      </p>
+      <h1 id="main-content" tabindex="-1">Privacy Policy for Help Myself</h1>
+      <div class="policy-meta">
+        <span><strong>Effective Date:</strong> December 5, 2026</span>
+        <span><strong>App Package:</strong> <code>com.sagormajomder.helpmyself</code></span>
+        <span><strong>Developer:</strong> Sagor Majomder</span>
+        <span>
+          <strong>Contact:</strong>
+          <a href="mailto:sagormajomder@gmail.com">sagormajomder@gmail.com</a>
+        </span>
+      </div>
+    </div>
+  </section>
+
+  <main class="container policy-layout">
+    <aside class="policy-toc" aria-label="Privacy policy table of contents">
+      <h2>Contents</h2>
+      <ol>
+        <li><a href="#overview">Overview</a></li>
+        <li><a href="#data-we-access">Data We Access &amp; Store</a></li>
+        <li><a href="#google-user-data">Google Sign-In &amp; Drive API</a></li>
+        <li><a href="#limited-use">Google Limited Use Policy</a></li>
+        <li><a href="#permissions">Device Permissions</a></li>
+        <li><a href="#sharing-security">Data Sharing &amp; Security</a></li>
+        <li><a href="#data-deletion">Account &amp; Data Deletion</a></li>
+        <li><a href="#children">Children's Privacy</a></li>
+        <li><a href="#changes">Policy Changes &amp; Contact</a></li>
+      </ol>
+    </aside>
+
+    <div class="policy-content">
+      <section id="overview" class="policy-section">
+        <h2>1. Overview</h2>
+        <p>
+          This Privacy Policy explains how <strong>Help Myself</strong> ("the App", package ID
+          <code>com.sagormajomder.helpmyself</code>), developed by Sagor Majomder, handles your
+          information. Help Myself is a local-first focus timer, routine scheduler, and alarm
+          application designed to protect your privacy.
+        </p>
+        <div class="policy-highlight">
+          <strong>Key Privacy Facts:</strong>
+          Help Myself operates without developer-hosted backend servers, displays no advertisements,
+          and includes no third-party analytics, crash-tracking, or ad SDKs. Signing in with Google
+          is completely optional.
+        </div>
+      </section>
+
+      <section id="data-we-access" class="policy-section">
+        <h2>2. Data We Access &amp; Store</h2>
+        <p>
+          Depending on whether you use Guest Mode or optional Google Cloud Sync, Help Myself handles
+          the following categories of information:
+        </p>
+
+        <div class="table-wrap" tabindex="0" role="region" aria-labelledby="data-table-caption">
+          <table class="data-table">
+            <caption id="data-table-caption">Summary of data categories, storage location, and purpose</caption>
+            <thead>
+              <tr>
+                <th scope="col">Data Category</th>
+                <th scope="col">When Collected</th>
+                <th scope="col">Where Stored</th>
+                <th scope="col">Purpose</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Focus routines, app settings, and session history logs</th>
+                <td>Always (while you use the app)</td>
+                <td>On your device (SQLite &amp; local key-value storage), and optionally your Google Drive <code>appDataFolder</code></td>
+                <td>Run timers, schedule alarms, render your 7-day stats &amp; streaks, and sync/backup across your devices</td>
+              </tr>
+              <tr>
+                <th scope="row">Google Account basic profile (User ID, name, email address, profile photo URL)</th>
+                <td>Only if you tap <strong>Continue with Google</strong> or <strong>Sign in with Google</strong></td>
+                <td>Locally on your device to show your signed-in status</td>
+                <td>Authenticate your session and display the connected Google account in Settings</td>
+              </tr>
+              <tr>
+                <th scope="row">Portable JSON backup files (<code>.json</code>)</th>
+                <td>Only when you manually export or import a backup</td>
+                <td>Your chosen local folder or share destination</td>
+                <td>Let you move or back up your routines and history manually</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="google-user-data" class="policy-section">
+        <h2>3. Google Sign-In &amp; Google Drive API Usage</h2>
+        <p>
+          If you choose to enable automatic cloud backup, Help Myself uses Google Sign-In and the
+          Google Drive API directly from your device over HTTPS.
+        </p>
+
+        <h3>Requested OAuth Scopes</h3>
+        <ul>
+          <li>
+            <code>openid</code>, <code>userinfo.email</code>, <code>userinfo.profile</code>:
+            Retrieves your Google user identifier, email address, display name, and profile photo URL
+            so you know which account is connected for sync.
+          </li>
+          <li>
+            <code>https://www.googleapis.com/auth/drive.appdata</code>: Grants access
+            <strong>exclusively</strong> to a hidden, app-specific folder
+            (<code>appDataFolder</code>) in your own Google Drive to create, read, update, and
+            delete a single backup file named <code>help-myself-cloud-v1.json</code>.
+          </li>
+        </ul>
+
+        <h3>What We Do Not Access</h3>
+        <p>
+          Help Myself does <strong>not</strong> request broad Google Drive permissions. The App
+          cannot view, search, read, modify, or delete any personal files, documents, folders, or
+          photos stored in your regular Google Drive.
+        </p>
+      </section>
+
+      <section id="limited-use" class="policy-section">
+        <h2>4. Google API Services User Data Policy (Limited Use)</h2>
+        <p>
+          Help Myself's use and transfer to any other app of information received from Google APIs
+          will adhere to the
+          <a
+            href="https://developers.google.com/terms/api-services-user-data-policy"
+            rel="noopener noreferrer"
+            target="_blank"
+          >Google API Services User Data Policy</a>, including the Limited Use requirements:
+        </p>
+        <ul>
+          <li>
+            Google user data is used solely to provide and maintain the user-facing cloud backup and
+            account display features inside Help Myself.
+          </li>
+          <li>
+            We never sell Google user data, never share or transfer it to third parties or data
+            brokers, and never use it for personalized advertising, profiling, or marketing.
+          </li>
+          <li>
+            We never use Google Drive or Google Sign-In data to train generalized artificial
+            intelligence (AI) or machine learning (ML) models.
+          </li>
+          <li>
+            No human (including the developer) can read your <code>appDataFolder</code> backup file
+            unless you manually export a JSON file and email it to support yourself.
+          </li>
+        </ul>
+      </section>
+
+      <section id="permissions" class="policy-section">
+        <h2>5. Device Permissions</h2>
+        <p>Help Myself requests only the permissions required for its timer and backup features:</p>
+        <ul>
+          <li>
+            <strong>Notifications (<code>POST_NOTIFICATIONS</code>):</strong> Displays focus and
+            rest completion alerts with quick action buttons.
+          </li>
+          <li>
+            <strong>Alarms &amp; Reminders (<code>SCHEDULE_EXACT_ALARM</code>):</strong> Ensures
+            scheduled focus and break alarms trigger accurately on time even when your phone is
+            locked.
+          </li>
+          <li>
+            <strong>Vibration &amp; Audio Settings (<code>VIBRATE</code>,
+            <code>MODIFY_AUDIO_SETTINGS</code>):</strong> Plays alarm chimes and haptic feedback
+            according to your in-app preferences.
+          </li>
+          <li>
+            <strong>Network Access (<code>INTERNET</code>):</strong> Used only when you sign in
+            with Google or sync/delete your backup in Google Drive. Core offline timer features do
+            not require internet access.
+          </li>
+        </ul>
+        <p>Help Myself does <strong>not</strong> request microphone, camera, contacts, or location permissions.</p>
+      </section>
+
+      <section id="sharing-security" class="policy-section">
+        <h2>6. Data Sharing, Retention &amp; Security</h2>
+        <ul>
+          <li>
+            <strong>No Server Collection:</strong> Your focus profiles, settings, and session logs
+            remain on your device and, if enabled by you, in your personal Google Drive
+            <code>appDataFolder</code>. Nothing is transmitted to developer-operated servers.
+          </li>
+          <li>
+            <strong>Encryption in Transit:</strong> All communication with Google Sign-In and the
+            Google Drive v3 API occurs over encrypted HTTPS (TLS) connections.
+          </li>
+          <li>
+            <strong>Retention:</strong> Local data stays on your device until you clear history or
+            uninstall the App. Cloud backup data stays in your Google Drive
+            <code>appDataFolder</code> until you delete it using the instructions below.
+          </li>
+        </ul>
+      </section>
+
+      <section id="data-deletion" class="policy-section">
+        <h2>7. Account &amp; Data Deletion</h2>
+        <p>You have full control over both your Google Cloud backup and your local device data:</p>
+
+        <h3>Option A: Delete Cloud Backup &amp; Disconnect Google (Inside the App)</h3>
+        <ol>
+          <li>Open <strong>Help Myself</strong> and tap the <strong>Settings</strong> (gear) icon.</li>
+          <li>Under <strong>Account &amp; Cloud Sync</strong>, tap <strong>Delete Cloud Backup &amp; Disconnect</strong>.</li>
+          <li>Confirm the prompt. The App will permanently delete <code>help-myself-cloud-v1.json</code> from your Google Drive <code>appDataFolder</code> and revoke its OAuth access token.</li>
+        </ol>
+        <p>
+          <em>Note:</em> Deleting your cloud backup switches the app to offline Guest Mode while
+          keeping your local data on the device unless you also delete local data below.
+        </p>
+
+        <h3>Option B: Revoke Access from Google Account Settings</h3>
+        <p>
+          You can also revoke Help Myself's access anytime at
+          <a
+            href="https://myaccount.google.com/permissions"
+            rel="noopener noreferrer"
+            target="_blank"
+          >myaccount.google.com/permissions</a>, and clear hidden app data for Help Myself from
+          Google Drive settings (<em>Settings -&gt; Manage Apps -&gt; Help Myself -&gt; Delete hidden app data</em>).
+        </p>
+
+        <h3>Option C: Delete Local Device Data</h3>
+        <ul>
+          <li>
+            <strong>Session History Only:</strong> Open the <strong>Stats</strong> tab and tap
+            <strong>Clear History</strong>.
+          </li>
+          <li>
+            <strong>All Local App Data:</strong> Uninstall Help Myself from your device or clear app
+            storage in Android System Settings.
+          </li>
+        </ul>
+
+        <p>
+          If you need assistance with data deletion or privacy questions, email
+          <a href="mailto:sagormajomder@gmail.com">sagormajomder@gmail.com</a>.
+        </p>
+      </section>
+
+      <section id="children" class="policy-section">
+        <h2>8. Children's Privacy</h2>
+        <p>
+          Help Myself is a general productivity tool and is not directed to children under the age
+          of 13 (or the minimum age required by applicable local law). We do not knowingly collect
+          personal information from children on any developer server.
+        </p>
+      </section>
+
+      <section id="changes" class="policy-section">
+        <h2>9. Changes to This Policy &amp; Contact</h2>
+        <p>
+          We may update this Privacy Policy from time to time to reflect app improvements or legal
+          requirements. Any updates will be posted on this page with an updated Effective Date.
+        </p>
+        <p>
+          <strong>Developer:</strong> Sagor Majomder<br>
+          <strong>Email:</strong>
+          <a href="mailto:sagormajomder@gmail.com">sagormajomder@gmail.com</a><br>
+          <strong>Application:</strong> Help Myself (<code>com.sagormajomder.helpmyself</code>)
+        </p>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-meta">
+        <p><strong>Help Myself</strong> · Package ID: <code>com.sagormajomder.helpmyself</code></p>
+        <p>
+          Developed by Sagor Majomder · Support:
+          <a href="mailto:sagormajomder@gmail.com">sagormajomder@gmail.com</a>
+        </p>
+      </div>
+
+      <ul class="footer-links">
+        <li><a href="index.html">Home</a></li>
+        <li><a href="privacy.html">Privacy Policy</a></li>
+        <li><a href="#google-user-data">Google User Data</a></li>
+        <li><a href="#data-deletion">Delete Your Data</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>
