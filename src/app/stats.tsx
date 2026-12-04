@@ -1,3 +1,4 @@
+import { SymbolView } from 'expo-symbols';
 import React, { useEffect, useState } from 'react';
 import {
   Alert,
@@ -12,10 +13,16 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SettingsButton } from '@/components/settings-button';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import {
+  BottomTabInset,
+  getCardStyle,
+  MaxContentWidth,
+  Radius,
+  Spacing,
+} from '@/constants/theme';
 import { useFocus } from '@/context/focus-context';
-import { useTheme } from '@/hooks/use-theme';
-import { formatDurationText } from '@/i18n/translations';
+import { useResolvedColorScheme, useTheme } from '@/hooks/use-theme';
+import { formatCompactDurationText } from '@/i18n/translations';
 import {
   clearAllSessionLogs,
   getAllTimeTotals,
@@ -28,10 +35,13 @@ import { formatClockTime } from '@/utils/schedule-calculator';
 export default function StatsScreen() {
   const safeInsets = useSafeAreaInsets();
   const theme = useTheme();
+  const scheme = useResolvedColorScheme();
+  const cardStyle = getCardStyle(scheme);
   const { settings, t, statsRevision, bumpStatsRevision } = useFocus();
 
   const [daily, setDaily] = useState<DailyStatsSummary[]>([]);
   const [recentLogs, setRecentLogs] = useState<FocusSessionLog[]>([]);
+  const [selectedDayKey, setSelectedDayKey] = useState<string | null>(null);
   const [totals, setTotals] = useState({
     totalMinutes: 0,
     totalCycles: 0,
@@ -50,6 +60,9 @@ export default function StatsScreen() {
       setDaily(daysData);
       setRecentLogs(logsData);
       setTotals(allTimeData);
+      if (daysData.length > 0) {
+        setSelectedDayKey((prev) => prev ?? daysData[daysData.length - 1].dateKey);
+      }
     })();
     return () => {
       active = false;
@@ -62,12 +75,13 @@ export default function StatsScreen() {
   const todayMinutes = daily.length > 0 ? daily[daily.length - 1].totalFocusMinutes : 0;
   const weekMinutes = daily.reduce((acc, d) => acc + d.totalFocusMinutes, 0);
   const maxDayMinutes = Math.max(60, ...daily.map((d) => d.totalFocusMinutes));
+  const selectedDay = daily.find((d) => d.dateKey === selectedDayKey) ?? daily[daily.length - 1];
 
   const handleClear = () => {
-    Alert.alert(t.stats.clearHistory, t.stats.clearHistory, [
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(t.stats.clearHistory, t.stats.clearConfirmBody, [
+      { text: t.common.cancel, style: 'cancel' },
       {
-        text: 'OK',
+        text: t.common.ok,
         style: 'destructive',
         onPress: async () => {
           await clearAllSessionLogs();
@@ -87,11 +101,22 @@ export default function StatsScreen() {
         showsVerticalScrollIndicator={false}>
         <View style={styles.inner}>
           <View style={styles.headerRow}>
-            <ThemedText type="subtitle">{t.stats.title}</ThemedText>
+            <ThemedText
+              type="subtitle"
+              style={styles.screenTitle}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.78}>
+              {t.stats.title}
+            </ThemedText>
             <View style={styles.headerActions}>
               {recentLogs.length > 0 && (
-                <Pressable onPress={handleClear}>
-                  <ThemedText style={{ color: '#DC2626', fontWeight: '600', fontSize: 13 }}>
+                <Pressable
+                  onPress={handleClear}
+                  style={[styles.clearChip, { backgroundColor: theme.dangerSoft }]}>
+                  <ThemedText
+                    style={{ color: theme.danger, fontWeight: '700', fontSize: 12 }}
+                    numberOfLines={1}>
                     {t.stats.clearHistory}
                   </ThemedText>
                 </Pressable>
@@ -100,53 +125,160 @@ export default function StatsScreen() {
             </View>
           </View>
 
-          {/* 4 Summary Cards */}
+          {/* 4 Bento Summary Cards */}
           <View style={styles.grid}>
-            <View style={[styles.statCard, { backgroundColor: theme.backgroundElement }]}>
-              <ThemedText type="small" themeColor="textSecondary">
+            <View style={[styles.statCard, cardStyle]}>
+              <View style={[styles.statIcon, { backgroundColor: theme.primarySoft }]}>
+                <SymbolView
+                  name={{ ios: 'sun.max.fill', android: 'wb_sunny', web: 'wb_sunny' }}
+                  size={15}
+                  tintColor={theme.primary}
+                />
+              </View>
+              <ThemedText
+                type="small"
+                themeColor="textSecondary"
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}>
                 {t.stats.todayFocus}
               </ThemedText>
-              <ThemedText type="subtitle">
-                {formatDurationText(todayMinutes, settings.language)}
+              <ThemedText
+                type="subtitle"
+                style={[styles.kpiValue, { color: theme.primary }]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.75}>
+                {formatCompactDurationText(todayMinutes, settings.language)}
               </ThemedText>
             </View>
-            <View style={[styles.statCard, { backgroundColor: theme.backgroundElement }]}>
-              <ThemedText type="small" themeColor="textSecondary">
+
+            <View style={[styles.statCard, cardStyle]}>
+              <View style={[styles.statIcon, { backgroundColor: theme.accentPurpleSoft }]}>
+                <SymbolView
+                  name={{ ios: 'calendar', android: 'calendar_today', web: 'calendar_today' }}
+                  size={15}
+                  tintColor={theme.accentPurple}
+                />
+              </View>
+              <ThemedText
+                type="small"
+                themeColor="textSecondary"
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}>
                 {t.stats.weekFocus}
               </ThemedText>
-              <ThemedText type="subtitle">
-                {formatDurationText(weekMinutes, settings.language)}
+              <ThemedText
+                type="subtitle"
+                style={[styles.kpiValue, { color: theme.accentPurple }]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.75}>
+                {formatCompactDurationText(weekMinutes, settings.language)}
               </ThemedText>
             </View>
-            <View style={[styles.statCard, { backgroundColor: theme.backgroundElement }]}>
-              <ThemedText type="small" themeColor="textSecondary">
+
+            <View style={[styles.statCard, cardStyle]}>
+              <View style={[styles.statIcon, { backgroundColor: theme.successSoft }]}>
+                <SymbolView
+                  name={{ ios: 'repeat', android: 'repeat', web: 'repeat' }}
+                  size={15}
+                  tintColor={theme.success}
+                />
+              </View>
+              <ThemedText
+                type="small"
+                themeColor="textSecondary"
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}>
                 {t.stats.totalCycles}
               </ThemedText>
-              <ThemedText type="subtitle">{totals.totalCycles}</ThemedText>
+              <ThemedText
+                type="subtitle"
+                style={[styles.kpiValue, { color: theme.success }]}
+                numberOfLines={1}>
+                {totals.totalCycles}
+              </ThemedText>
             </View>
-            <View style={[styles.statCard, { backgroundColor: theme.backgroundElement }]}>
-              <ThemedText type="small" themeColor="textSecondary">
+
+            <View style={[styles.statCard, cardStyle]}>
+              <View style={[styles.statIcon, { backgroundColor: theme.coralSoft }]}>
+                <SymbolView
+                  name={{ ios: 'flame.fill', android: 'local_fire_department', web: 'local_fire_department' }}
+                  size={15}
+                  tintColor={theme.coral}
+                />
+              </View>
+              <ThemedText
+                type="small"
+                themeColor="textSecondary"
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}>
                 {t.stats.streak}
               </ThemedText>
-              <ThemedText type="subtitle">
+              <ThemedText
+                type="subtitle"
+                style={[styles.kpiValue, { color: theme.coral }]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}>
                 {totals.currentStreakDays} {t.stats.daysUnit}
               </ThemedText>
             </View>
           </View>
 
-          {/* 7-Day Bar Chart */}
-          <View style={[styles.card, { backgroundColor: theme.backgroundElement }]}>
-            <ThemedText type="smallBold">{t.stats.last7Days}</ThemedText>
+          {/* Interactive 7-Day Bar Chart */}
+          <View style={[styles.card, cardStyle]}>
+            <View style={styles.chartHeader}>
+              <ThemedText
+                type="smallBold"
+                style={styles.chartTitle}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.85}>
+                {t.stats.last7Days}
+              </ThemedText>
+              {selectedDay && (
+                <View style={[styles.selectedDayPill, { backgroundColor: theme.primarySoft }]}>
+                  <ThemedText
+                    style={[styles.selectedDayText, { color: theme.primary }]}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.8}>
+                    {selectedDay.dateKey.slice(5)} ·{' '}
+                    {formatCompactDurationText(selectedDay.totalFocusMinutes, settings.language)} ·{' '}
+                    {selectedDay.cyclesCount} {t.stats.cyclesWord}
+                  </ThemedText>
+                </View>
+              )}
+            </View>
+
             <View style={styles.chartRow}>
               {daily.map((day) => {
                 const heightPct = Math.max(
-                  6,
+                  8,
                   Math.round((day.totalFocusMinutes / maxDayMinutes) * 100)
                 );
                 const shortLabel = day.dateKey.slice(5);
+                const isSelected = selectedDay?.dateKey === day.dateKey;
+                const barColor =
+                  day.totalFocusMinutes > 0
+                    ? isSelected
+                      ? theme.primary
+                      : theme.teal + 'B8'
+                    : theme.surfaceElevated;
                 return (
-                  <View key={day.dateKey} style={styles.barCol}>
-                    <ThemedText style={styles.barValue} themeColor="textSecondary">
+                  <Pressable
+                    key={day.dateKey}
+                    onPress={() => setSelectedDayKey(day.dateKey)}
+                    style={styles.barCol}>
+                    <ThemedText
+                      style={styles.barValue}
+                      themeColor="textSecondary"
+                      numberOfLines={1}>
                       {day.totalFocusMinutes > 0 ? `${day.totalFocusMinutes}m` : ''}
                     </ThemedText>
                     <View style={styles.barTrack}>
@@ -155,43 +287,64 @@ export default function StatsScreen() {
                           styles.barFill,
                           {
                             height: `${heightPct}%`,
-                            backgroundColor:
-                              day.totalFocusMinutes > 0 ? '#2563EB' : theme.backgroundSelected,
+                            backgroundColor: barColor,
                           },
                         ]}
                       />
                     </View>
-                    <ThemedText style={styles.barLabel} themeColor="textSecondary">
+                    <ThemedText
+                      style={[
+                        styles.barLabel,
+                        isSelected && { color: theme.primary, fontWeight: '700' },
+                      ]}
+                      themeColor={isSelected ? undefined : 'textSecondary'}
+                      numberOfLines={1}>
                       {shortLabel}
                     </ThemedText>
-                  </View>
+                  </Pressable>
                 );
               })}
             </View>
           </View>
 
           {/* Recent Logs */}
-          <View style={[styles.card, { backgroundColor: theme.backgroundElement }]}>
+          <View style={[styles.card, cardStyle]}>
             <ThemedText type="smallBold">{t.stats.recentSessions}</ThemedText>
             {recentLogs.length === 0 ? (
-              <ThemedText type="small" themeColor="textSecondary">
-                {t.stats.emptyHistory}
-              </ThemedText>
+              <View style={[styles.emptyBox, { backgroundColor: theme.surfaceElevated }]}>
+                <SymbolView
+                  name={{ ios: 'chart.bar.xaxis', android: 'bar_chart', web: 'bar_chart' }}
+                  size={24}
+                  tintColor={theme.textMuted}
+                />
+                <ThemedText type="small" themeColor="textSecondary" style={styles.emptyText}>
+                  {t.stats.emptyHistory}
+                </ThemedText>
+              </View>
             ) : (
               <View style={styles.logsList}>
                 {recentLogs.map((log) => (
                   <View
                     key={log.id}
-                    style={[styles.logRow, { backgroundColor: theme.background }]}>
+                    style={[
+                      styles.logRow,
+                      { backgroundColor: theme.surfaceElevated, borderColor: theme.border },
+                    ]}>
                     <View style={styles.logLeft}>
-                      <ThemedText type="smallBold">{log.profileName}</ThemedText>
-                      <ThemedText type="small" themeColor="textSecondary">
+                      <ThemedText type="smallBold" numberOfLines={1}>
+                        {log.profileName}
+                      </ThemedText>
+                      <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
                         {log.dateKey} · {formatClockTime(log.completedAt)}
                       </ThemedText>
                     </View>
-                    <ThemedText style={{ color: '#2563EB', fontWeight: '700' }}>
-                      +{formatDurationText(log.focusMinutes, settings.language)}
-                    </ThemedText>
+                    <View style={[styles.durationPill, { backgroundColor: theme.primarySoft }]}>
+                      <ThemedText
+                        style={{ color: theme.primary, fontWeight: '700', fontSize: 13 }}
+                        numberOfLines={1}>
+                        +{formatCompactDurationText(log.focusMinutes, settings.language)}
+                      </ThemedText>
+                    </View>
                   </View>
                 ))}
               </View>
@@ -220,10 +373,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
+  screenTitle: {
+    flex: 1,
+    fontSize: 26,
+    lineHeight: 34,
+    fontWeight: '800',
+  },
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    flexShrink: 0,
+    gap: 8,
+  },
+  clearChip: {
+    flexShrink: 0,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: Radius.pill,
   },
   grid: {
     flexDirection: 'row',
@@ -233,46 +399,87 @@ const styles = StyleSheet.create({
   statCard: {
     width: '48%',
     flexGrow: 1,
-    borderRadius: 16,
+    borderRadius: Radius.lg,
     padding: 16,
-    gap: 6,
+    gap: 5,
+  },
+  statIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
+  kpiValue: {
+    fontSize: 21,
+    lineHeight: 30,
+    fontWeight: '800',
   },
   card: {
-    borderRadius: 18,
+    borderRadius: Radius.lg,
     padding: 16,
     gap: 12,
+  },
+  chartHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+  },
+  chartTitle: {
+    flexShrink: 1,
+  },
+  selectedDayPill: {
+    flexShrink: 0,
+    maxWidth: '72%',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: Radius.pill,
+  },
+  selectedDayText: {
+    fontSize: 11,
+    fontWeight: '700',
   },
   chartRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
-    height: 140,
+    height: 150,
     gap: 6,
-    paddingTop: 12,
+    paddingTop: 8,
   },
   barCol: {
     flex: 1,
     alignItems: 'center',
-    gap: 4,
     height: '100%',
     justifyContent: 'flex-end',
+    gap: 4,
+  },
+  barValue: {
+    fontSize: 10,
   },
   barTrack: {
-    width: '70%',
+    width: '100%',
+    maxWidth: 30,
     flex: 1,
     justifyContent: 'flex-end',
-    borderRadius: 8,
-    overflow: 'hidden',
   },
   barFill: {
     width: '100%',
     borderRadius: 8,
   },
-  barValue: {
-    fontSize: 10,
-  },
   barLabel: {
-    fontSize: 10,
+    fontSize: 11,
+  },
+  emptyBox: {
+    borderRadius: Radius.md,
+    padding: 20,
+    alignItems: 'center',
+    gap: 8,
+  },
+  emptyText: {
+    textAlign: 'center',
   },
   logsList: {
     gap: 8,
@@ -282,9 +489,19 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: 12,
-    borderRadius: 12,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    gap: 8,
   },
   logLeft: {
+    flex: 1,
+    minWidth: 0,
     gap: 2,
+  },
+  durationPill: {
+    flexShrink: 0,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: Radius.pill,
   },
 });

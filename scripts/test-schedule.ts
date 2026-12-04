@@ -3,7 +3,9 @@ import {
   buildIndividualDoneMessage,
   buildRangeDoneMessage,
   buildRestDoneMessage,
+  formatCompactDurationText,
   formatDurationText,
+  normalizeEnglishSpeechText,
 } from '../src/i18n/translations';
 import type { FocusProfile } from '../src/types/focus';
 import {
@@ -102,21 +104,48 @@ function runTests(): void {
   // 4. Time & i18n formatting checks
   assertEqual(formatMinuteOfDay(10 * 60), '10:00 AM', '10:00 AM');
   assertEqual(formatMinuteOfDay(17 * 60), '5:00 PM', '5:00 PM');
-  assertEqual(formatDurationText(90, 'en'), '1h 30m', 'EN duration');
+  assertEqual(formatDurationText(0, 'en'), '0 minutes', 'EN duration 0m');
+  assertEqual(formatDurationText(1, 'en'), '1 minute', 'EN duration 1m');
+  assertEqual(formatDurationText(25, 'en'), '25 minutes', 'EN duration 25m');
+  assertEqual(formatDurationText(60, 'en'), '1 hour', 'EN duration 1h');
+  assertEqual(formatDurationText(61, 'en'), '1 hour 1 minute', 'EN duration 1h 1m');
+  assertEqual(formatDurationText(90, 'en'), '1 hour 30 minutes', 'EN duration');
+  assertEqual(formatDurationText(120, 'en'), '2 hours', 'EN duration 2h');
   assertEqual(formatDurationText(90, 'bn'), '1 ঘণ্টা 30 মিনিট', 'BN duration');
+  assertEqual(formatCompactDurationText(90, 'bn'), '1 ঘ. 30 মি.', 'BN compact duration');
+  assertEqual(formatCompactDurationText(45, 'bn'), '45 মি.', 'BN compact minutes');
+  assertEqual(formatCompactDurationText(120, 'bn'), '2 ঘণ্টা', 'BN compact hours');
+  assertEqual(formatCompactDurationText(90, 'en'), '1h 30m', 'EN compact duration');
   assert(buildFocusDoneMessage(60, 5, 'bn').body.includes('5 মিনিট'), 'BN focus message');
-  assert(buildRestDoneMessage('en').title.includes('Rest Complete'), 'EN rest message');
-  assert(buildRangeDoneMessage(120, 'en').body.includes('2h'), 'EN range message');
   assert(
-    !buildIndividualDoneMessage(25, 'en').body.toLowerCase().includes('rest'),
-    'EN individual message has no rest'
+    buildFocusDoneMessage(60, 5, 'en').body.includes('1 hour') &&
+      buildFocusDoneMessage(60, 5, 'en').body.includes('5 minutes') &&
+      !/\b\d+\s*[hm]\b/i.test(buildFocusDoneMessage(60, 5, 'en').body),
+    'EN focus message uses full minute/hour words'
+  );
+  assert(buildRestDoneMessage('en').title.includes('Rest Complete'), 'EN rest message');
+  assert(buildRangeDoneMessage(120, 'en').body.includes('2 hours'), 'EN range message');
+  assert(
+    !buildIndividualDoneMessage(25, 'en').body.toLowerCase().includes('rest') &&
+      buildIndividualDoneMessage(25, 'en').body.includes('25 minutes'),
+    'EN individual message has no rest and uses full minutes'
   );
   assert(
     !buildIndividualDoneMessage(25, 'bn').body.includes('রেস্ট'),
     'BN individual message has no rest'
   );
+  assertEqual(
+    normalizeEnglishSpeechText('You focused for 1h 30m. Take a 5m rest, 1 min later.'),
+    'You focused for 1 hour 30 minutes. Take a 5 minutes rest, 1 minute later.',
+    'Speech normalizer expands h/m/min'
+  );
+  assertEqual(
+    normalizeEnglishSpeechText('1h30m done at 10:00 AM, 5pm, minimum 1m, 1.5h, 500ms, 10MB'),
+    '1 hour 30 minutes done at 10:00 AM, 5pm, minimum 1 minute, 1.5 hours, 500ms, 10MB',
+    'Speech normalizer preserves AM/PM, units like ms/MB, and plain words'
+  );
 
-  console.log('All 21 assertions passed!');
+  console.log('All schedule & translation assertions passed!');
 }
 
 runTests();

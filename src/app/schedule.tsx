@@ -2,7 +2,8 @@ import DateTimePicker, {
   type DateTimePickerEvent,
 } from '@react-native-community/datetimepicker';
 import { router } from 'expo-router';
-import React, { useState } from 'react';
+import { SymbolView } from 'expo-symbols';
+import React, { useMemo, useState } from 'react';
 import {
   Alert,
   Platform,
@@ -18,9 +19,16 @@ import { PermissionsCard } from '@/components/permissions-card';
 import { SettingsButton } from '@/components/settings-button';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import {
+  BottomTabInset,
+  getCardStyle,
+  MaxContentWidth,
+  Radius,
+  Spacing,
+} from '@/constants/theme';
 import { useFocus } from '@/context/focus-context';
-import { useTheme } from '@/hooks/use-theme';
+import { useResolvedColorScheme, useTheme } from '@/hooks/use-theme';
+import { formatCompactDurationText } from '@/i18n/translations';
 import type { FocusProfile } from '@/types/focus';
 import { formatMinuteOfDay } from '@/utils/schedule-calculator';
 
@@ -36,7 +44,10 @@ function minuteToDate(minuteOfDay: number): Date {
 export default function ScheduleScreen() {
   const safeInsets = useSafeAreaInsets();
   const theme = useTheme();
+  const scheme = useResolvedColorScheme();
+  const cardStyle = getCardStyle(scheme);
   const {
+    settings,
     t,
     profiles,
     activeProfile,
@@ -45,7 +56,8 @@ export default function ScheduleScreen() {
     deleteProfile,
   } = useFocus();
 
-  const [syncedProfileId, setSyncedProfileId] = useState(activeProfile.id);
+  const activeProfileSignature = `${activeProfile.id}:${activeProfile.updatedAt ?? 0}:${activeProfile.name}:${activeProfile.startMinuteOfDay}:${activeProfile.endMinuteOfDay}:${activeProfile.focusMinutes}:${activeProfile.restMinutes}:${activeProfile.activeDays.join(',')}`;
+  const [syncedSignature, setSyncedSignature] = useState(activeProfileSignature);
   const [editingId, setEditingId] = useState(activeProfile.id);
   const [name, setName] = useState(activeProfile.name);
   const [startMinute, setStartMinute] = useState(activeProfile.startMinuteOfDay);
@@ -58,7 +70,8 @@ export default function ScheduleScreen() {
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
 
   const populateFormFromProfile = (selected: FocusProfile) => {
-    setSyncedProfileId(selected.id);
+    const sig = `${selected.id}:${selected.updatedAt ?? 0}:${selected.name}:${selected.startMinuteOfDay}:${selected.endMinuteOfDay}:${selected.focusMinutes}:${selected.restMinutes}:${selected.activeDays.join(',')}`;
+    setSyncedSignature(sig);
     setEditingId(selected.id);
     setName(selected.name);
     setStartMinute(selected.startMinuteOfDay);
@@ -68,7 +81,7 @@ export default function ScheduleScreen() {
     setActiveDays(selected.activeDays);
   };
 
-  if (activeProfile.id !== syncedProfileId) {
+  if (activeProfileSignature !== syncedSignature) {
     populateFormFromProfile(activeProfile);
   }
 
@@ -76,6 +89,18 @@ export default function ScheduleScreen() {
   const bottomPadding = safeInsets.bottom + BottomTabInset + Spacing.four;
 
   const isOvernight = endMinute <= startMinute;
+
+  const summary = useMemo(() => {
+    const windowMins =
+      endMinute > startMinute
+        ? endMinute - startMinute
+        : 1440 - startMinute + endMinute;
+    const focusNum = Math.max(1, Number.parseInt(focusText, 10) || 1);
+    const restNum = Math.max(0, Number.parseInt(restText, 10) || 0);
+    const cycleSpan = focusNum + restNum;
+    const estCycles = Math.max(1, Math.floor((windowMins + restNum) / cycleSpan));
+    return { windowMins, estCycles };
+  }, [endMinute, focusText, restText, startMinute]);
 
   const handleCreateNewProfile = () => {
     const newId = `profile-${Date.now()}`;
@@ -160,6 +185,7 @@ export default function ScheduleScreen() {
   return (
     <ThemedView style={styles.root}>
       <ScrollView
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
           styles.scrollContent,
           { paddingTop: topPadding, paddingBottom: bottomPadding },
@@ -167,23 +193,90 @@ export default function ScheduleScreen() {
         showsVerticalScrollIndicator={false}>
         <View style={styles.inner}>
           <View style={styles.headerRow}>
-            <ThemedText type="subtitle">{t.schedule.title}</ThemedText>
+            <ThemedText
+              type="subtitle"
+              style={styles.screenTitle}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.82}>
+              {t.schedule.title}
+            </ThemedText>
             <SettingsButton />
           </View>
 
+          {/* Live Schedule Summary Banner */}
+          <View
+            style={[
+              styles.summaryBanner,
+              { backgroundColor: theme.primarySoft, borderColor: theme.primary + '38' },
+            ]}>
+            <View style={styles.summaryCol}>
+              <ThemedText
+                type="small"
+                style={{ color: theme.primary, fontWeight: '600' }}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}>
+                {t.schedule.summaryWindow}
+              </ThemedText>
+              <ThemedText
+                type="smallBold"
+                style={{ color: theme.primary, fontSize: 16 }}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}>
+                {formatCompactDurationText(summary.windowMins, settings.language)}
+              </ThemedText>
+            </View>
+            <View style={[styles.summaryDivider, { backgroundColor: theme.primary + '38' }]} />
+            <View style={styles.summaryCol}>
+              <ThemedText
+                type="small"
+                style={{ color: theme.accentPurple, fontWeight: '600' }}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}>
+                {t.schedule.summaryCycles}
+              </ThemedText>
+              <ThemedText
+                type="smallBold"
+                style={{ color: theme.accentPurple, fontSize: 16 }}
+                numberOfLines={1}>
+                ~{summary.estCycles}
+              </ThemedText>
+            </View>
+          </View>
+
           {/* Profiles Section */}
-          <View style={[styles.card, { backgroundColor: theme.backgroundElement }]}>
+          <View style={[styles.card, cardStyle]}>
             <View style={styles.cardHeader}>
-              <ThemedText type="smallBold">{t.schedule.profilesTitle}</ThemedText>
-              <Pressable onPress={handleCreateNewProfile}>
-                <ThemedText style={styles.linkAction}>{t.schedule.addProfile}</ThemedText>
+              <View style={[styles.sectionTitleRow, { flex: 1, minWidth: 0 }]}>
+                <View style={[styles.sectionIcon, { backgroundColor: theme.primarySoft }]}>
+                  <SymbolView
+                    name={{ ios: 'person.2.fill', android: 'group', web: 'group' }}
+                    size={15}
+                    tintColor={theme.primary}
+                  />
+                </View>
+                <ThemedText
+                  type="smallBold"
+                  style={styles.sectionTitleText}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.85}>
+                  {t.schedule.profilesTitle}
+                </ThemedText>
+              </View>
+              <Pressable onPress={handleCreateNewProfile} style={styles.addProfileBtn}>
+                <ThemedText
+                  style={[styles.linkAction, { color: theme.primary }]}
+                  numberOfLines={1}>
+                  {t.schedule.addProfile}
+                </ThemedText>
               </Pressable>
             </View>
 
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.chipsRow}>
+            <View style={styles.chipsRow}>
               {profiles.map((p) => {
                 const isSelected = p.id === editingId;
                 return (
@@ -195,16 +288,17 @@ export default function ScheduleScreen() {
                     }}
                     style={[
                       styles.chip,
-                      { backgroundColor: isSelected ? '#2563EB' : theme.backgroundSelected },
+                      { backgroundColor: isSelected ? theme.primary : theme.surfaceElevated },
                     ]}>
                     <ThemedText
-                      style={{ color: isSelected ? '#FFFFFF' : theme.text, fontWeight: '600' }}>
+                      style={{ color: isSelected ? '#FFFFFF' : theme.text, fontWeight: '600' }}
+                      numberOfLines={1}>
                       {p.name}
                     </ThemedText>
                   </Pressable>
                 );
               })}
-            </ScrollView>
+            </View>
 
             <View style={styles.inputRow}>
               <TextInput
@@ -214,12 +308,16 @@ export default function ScheduleScreen() {
                 placeholderTextColor={theme.textSecondary}
                 style={[
                   styles.textInput,
-                  { color: theme.text, backgroundColor: theme.background },
+                  {
+                    color: theme.text,
+                    backgroundColor: theme.surfaceElevated,
+                    borderColor: theme.border,
+                  },
                 ]}
               />
               {profiles.length > 1 && (
                 <Pressable
-                  style={[styles.deleteBtn, { backgroundColor: '#DC262622' }]}
+                  style={[styles.deleteBtn, { backgroundColor: theme.dangerSoft }]}
                   onPress={() => {
                     const fallback = profiles.find((p) => p.id !== editingId);
                     if (fallback) {
@@ -227,7 +325,9 @@ export default function ScheduleScreen() {
                     }
                     void deleteProfile(editingId);
                   }}>
-                  <ThemedText style={{ color: '#DC2626', fontWeight: '700' }}>
+                  <ThemedText
+                    style={{ color: theme.danger, fontWeight: '700' }}
+                    numberOfLines={1}>
                     {t.schedule.deleteProfile}
                   </ThemedText>
                 </Pressable>
@@ -236,17 +336,38 @@ export default function ScheduleScreen() {
           </View>
 
           {/* Time Range Picker */}
-          <View style={[styles.card, { backgroundColor: theme.backgroundElement }]}>
-            <ThemedText type="smallBold">{t.schedule.timeRangeTitle}</ThemedText>
+          <View style={[styles.card, cardStyle]}>
+            <View style={styles.sectionTitleRow}>
+              <View style={[styles.sectionIcon, { backgroundColor: theme.accentPurpleSoft }]}>
+                <SymbolView
+                  name={{ ios: 'clock.fill', android: 'schedule', web: 'schedule' }}
+                  size={15}
+                  tintColor={theme.accentPurple}
+                />
+              </View>
+              <ThemedText
+                type="smallBold"
+                style={styles.sectionTitleText}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.85}>
+                {t.schedule.timeRangeTitle}
+              </ThemedText>
+            </View>
 
             <View style={styles.timeRow}>
-              <View style={[styles.timeBox, { backgroundColor: theme.background }]}>
-                <ThemedText type="small" themeColor="textSecondary">
+              <Pressable
+                onPress={() => setPickerTarget('start')}
+                style={[
+                  styles.timeBox,
+                  { backgroundColor: theme.surfaceElevated, borderColor: theme.border },
+                ]}>
+                <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
                   {t.schedule.startTime}
                 </ThemedText>
-                <Pressable onPress={() => setPickerTarget('start')}>
-                  <ThemedText type="subtitle">{formatMinuteOfDay(startMinute)}</ThemedText>
-                </Pressable>
+                <ThemedText type="subtitle" style={styles.timeText} numberOfLines={1}>
+                  {formatMinuteOfDay(startMinute)}
+                </ThemedText>
                 {Platform.OS === 'web' && (
                   <View style={styles.stepperRow}>
                     <Pressable onPress={() => adjustTimeStep('start', -15)}>
@@ -257,15 +378,20 @@ export default function ScheduleScreen() {
                     </Pressable>
                   </View>
                 )}
-              </View>
+              </Pressable>
 
-              <View style={[styles.timeBox, { backgroundColor: theme.background }]}>
-                <ThemedText type="small" themeColor="textSecondary">
+              <Pressable
+                onPress={() => setPickerTarget('end')}
+                style={[
+                  styles.timeBox,
+                  { backgroundColor: theme.surfaceElevated, borderColor: theme.border },
+                ]}>
+                <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
                   {t.schedule.endTime}
                 </ThemedText>
-                <Pressable onPress={() => setPickerTarget('end')}>
-                  <ThemedText type="subtitle">{formatMinuteOfDay(endMinute)}</ThemedText>
-                </Pressable>
+                <ThemedText type="subtitle" style={styles.timeText} numberOfLines={1}>
+                  {formatMinuteOfDay(endMinute)}
+                </ThemedText>
                 {Platform.OS === 'web' && (
                   <View style={styles.stepperRow}>
                     <Pressable onPress={() => adjustTimeStep('end', -15)}>
@@ -276,11 +402,11 @@ export default function ScheduleScreen() {
                     </Pressable>
                   </View>
                 )}
-              </View>
+              </Pressable>
             </View>
 
             {isOvernight && (
-              <ThemedText type="small" style={{ color: '#2563EB' }}>
+              <ThemedText type="small" style={{ color: theme.primary, fontWeight: '600' }}>
                 {t.schedule.overnightHint}
               </ThemedText>
             )}
@@ -295,16 +421,34 @@ export default function ScheduleScreen() {
                 />
                 {Platform.OS === 'ios' && (
                   <Pressable onPress={() => setPickerTarget(null)} style={styles.doneBtn}>
-                    <ThemedText style={styles.linkAction}>Done</ThemedText>
+                    <ThemedText style={[styles.linkAction, { color: theme.primary }]}>
+                      {t.schedule.done}
+                    </ThemedText>
                   </Pressable>
                 )}
               </View>
             )}
           </View>
 
-          {/* Focus Interval & Rest Duration */}
-          <View style={[styles.card, { backgroundColor: theme.backgroundElement }]}>
-            <ThemedText type="smallBold">{t.schedule.focusIntervalTitle}</ThemedText>
+          {/* Focus Interval, Rest Duration & Active Days */}
+          <View style={[styles.card, cardStyle]}>
+            <View style={styles.sectionTitleRow}>
+              <View style={[styles.sectionIcon, { backgroundColor: theme.coralSoft }]}>
+                <SymbolView
+                  name={{ ios: 'flame.fill', android: 'local_fire_department', web: 'local_fire_department' }}
+                  size={15}
+                  tintColor={theme.coral}
+                />
+              </View>
+              <ThemedText
+                type="smallBold"
+                style={styles.sectionTitleText}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.82}>
+                {t.schedule.focusIntervalTitle}
+              </ThemedText>
+            </View>
             <View style={styles.presetsRow}>
               {FOCUS_PRESETS.map((mins) => {
                 const selected = focusText === String(mins);
@@ -314,9 +458,11 @@ export default function ScheduleScreen() {
                     onPress={() => setFocusText(String(mins))}
                     style={[
                       styles.chip,
-                      { backgroundColor: selected ? '#2563EB' : theme.backgroundSelected },
+                      { backgroundColor: selected ? theme.primary : theme.surfaceElevated },
                     ]}>
-                    <ThemedText style={{ color: selected ? '#FFFFFF' : theme.text }}>
+                    <ThemedText
+                      style={{ color: selected ? '#FFFFFF' : theme.text, fontWeight: '600' }}
+                      numberOfLines={1}>
                       {mins} {t.schedule.minutesUnit}
                     </ThemedText>
                   </Pressable>
@@ -330,12 +476,21 @@ export default function ScheduleScreen() {
                 placeholderTextColor={theme.textSecondary}
                 style={[
                   styles.smallInput,
-                  { color: theme.text, backgroundColor: theme.background },
+                  {
+                    color: theme.text,
+                    backgroundColor: theme.surfaceElevated,
+                    borderColor: theme.border,
+                  },
                 ]}
               />
             </View>
 
-            <ThemedText type="smallBold" style={{ marginTop: 8 }}>
+            <ThemedText
+              type="smallBold"
+              style={{ marginTop: 6 }}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.85}>
               {t.schedule.restDurationTitle}
             </ThemedText>
             <View style={styles.presetsRow}>
@@ -347,9 +502,11 @@ export default function ScheduleScreen() {
                     onPress={() => setRestText(String(mins))}
                     style={[
                       styles.chip,
-                      { backgroundColor: selected ? '#059669' : theme.backgroundSelected },
+                      { backgroundColor: selected ? theme.success : theme.surfaceElevated },
                     ]}>
-                    <ThemedText style={{ color: selected ? '#FFFFFF' : theme.text }}>
+                    <ThemedText
+                      style={{ color: selected ? '#FFFFFF' : theme.text, fontWeight: '600' }}
+                      numberOfLines={1}>
                       {mins} {t.schedule.minutesUnit}
                     </ThemedText>
                   </Pressable>
@@ -363,12 +520,21 @@ export default function ScheduleScreen() {
                 placeholderTextColor={theme.textSecondary}
                 style={[
                   styles.smallInput,
-                  { color: theme.text, backgroundColor: theme.background },
+                  {
+                    color: theme.text,
+                    backgroundColor: theme.surfaceElevated,
+                    borderColor: theme.border,
+                  },
                 ]}
               />
             </View>
 
-            <ThemedText type="smallBold" style={{ marginTop: 8 }}>
+            <ThemedText
+              type="smallBold"
+              style={{ marginTop: 6 }}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.85}>
               {t.schedule.activeDaysTitle}
             </ThemedText>
             <View style={styles.daysRow}>
@@ -380,14 +546,16 @@ export default function ScheduleScreen() {
                     onPress={() => toggleDay(idx)}
                     style={[
                       styles.dayBtn,
-                      { backgroundColor: selected ? '#2563EB' : theme.backgroundSelected },
+                      { backgroundColor: selected ? theme.primary : theme.surfaceElevated },
                     ]}>
                     <ThemedText
-                      style={{
-                        fontSize: 12,
-                        fontWeight: '700',
-                        color: selected ? '#FFFFFF' : theme.text,
-                      }}>
+                      style={[
+                        styles.dayBtnText,
+                        { color: selected ? '#FFFFFF' : theme.text },
+                      ]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.68}>
                       {label}
                     </ThemedText>
                   </Pressable>
@@ -398,28 +566,46 @@ export default function ScheduleScreen() {
 
           <View style={styles.saveActionsRow}>
             <Pressable
-              style={[styles.saveBtn, { backgroundColor: theme.backgroundElement, flex: 1 }]}
+              style={({ pressed }) => [
+                styles.saveBtn,
+                cardStyle,
+                { flex: 1 },
+                pressed && styles.pressed,
+              ]}
               onPress={() => void handleSave(false)}>
-              <ThemedText style={[styles.saveBtnText, { color: theme.text }]}>
+              <ThemedText
+                style={[styles.saveBtnText, { color: theme.text }]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}>
                 {t.schedule.saveButton}
               </ThemedText>
             </Pressable>
             <Pressable
-              style={[styles.saveBtn, { backgroundColor: '#2563EB', flex: 1 }]}
+              style={({ pressed }) => [
+                styles.saveBtn,
+                { backgroundColor: theme.primary, flex: 1 },
+                pressed && styles.pressed,
+              ]}
               onPress={() => void handleSave(true)}>
-              <ThemedText style={styles.saveBtnText}>{t.schedule.saveAndStartButton}</ThemedText>
+              <ThemedText
+                style={styles.saveBtnText}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}>
+                {t.schedule.saveAndStartButton}
+              </ThemedText>
             </Pressable>
           </View>
 
           {feedbackMsg && (
-            <View style={[styles.toastBox, { backgroundColor: '#05966922' }]}>
-              <ThemedText style={{ color: '#059669', fontWeight: '700' }}>
+            <View style={[styles.toastBox, { backgroundColor: theme.successSoft }]}>
+              <ThemedText style={{ color: theme.success, fontWeight: '700' }}>
                 {feedbackMsg}
               </ThemedText>
             </View>
           )}
 
-          {/* Permissions & Device — auto-removed once all permissions are granted */}
           <PermissionsCard />
         </View>
       </ScrollView>
@@ -444,8 +630,31 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
+  screenTitle: {
+    flex: 1,
+    fontSize: 26,
+    lineHeight: 34,
+    fontWeight: '800',
+  },
+  summaryBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+  },
+  summaryCol: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 2,
+  },
+  summaryDivider: {
+    width: 1,
+    height: 28,
+  },
   card: {
-    borderRadius: 18,
+    borderRadius: Radius.lg,
     padding: 16,
     gap: 12,
   },
@@ -453,18 +662,41 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 10,
+  },
+  sectionTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  sectionTitleText: {
+    flex: 1,
+  },
+  addProfileBtn: {
+    flexShrink: 0,
+  },
+  sectionIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
   },
   linkAction: {
-    color: '#2563EB',
     fontWeight: '700',
   },
   chipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
+    alignItems: 'center',
   },
   chip: {
+    maxWidth: '100%',
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 999,
+    borderRadius: Radius.pill,
   },
   inputRow: {
     flexDirection: 'row',
@@ -475,13 +707,15 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingHorizontal: 12,
     paddingVertical: 10,
-    borderRadius: 12,
+    borderRadius: Radius.md,
+    borderWidth: 1,
     fontSize: 15,
   },
   deleteBtn: {
+    flexShrink: 0,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    borderRadius: 12,
+    borderRadius: Radius.md,
   },
   timeRow: {
     flexDirection: 'row',
@@ -490,9 +724,15 @@ const styles = StyleSheet.create({
   timeBox: {
     flex: 1,
     padding: 14,
-    borderRadius: 14,
+    borderRadius: Radius.md,
+    borderWidth: 1,
     gap: 4,
     alignItems: 'center',
+  },
+  timeText: {
+    fontSize: 24,
+    lineHeight: 30,
+    fontWeight: '800',
   },
   stepperRow: {
     flexDirection: 'row',
@@ -514,23 +754,32 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   smallInput: {
-    minWidth: 74,
+    minWidth: 88,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: 12,
+    borderRadius: Radius.md,
+    borderWidth: 1,
     fontSize: 14,
     textAlign: 'center',
   },
   daysRow: {
     flexDirection: 'row',
-    gap: 6,
+    gap: 4,
     justifyContent: 'space-between',
   },
   dayBtn: {
     flex: 1,
     paddingVertical: 10,
-    borderRadius: 10,
+    paddingHorizontal: 2,
+    borderRadius: Radius.sm,
     alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dayBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    textAlign: 'center',
   },
   saveActionsRow: {
     flexDirection: 'row',
@@ -539,7 +788,7 @@ const styles = StyleSheet.create({
   saveBtn: {
     paddingVertical: 15,
     paddingHorizontal: 10,
-    borderRadius: 14,
+    borderRadius: Radius.md,
     alignItems: 'center',
   },
   saveBtnText: {
@@ -550,7 +799,10 @@ const styles = StyleSheet.create({
   },
   toastBox: {
     padding: 12,
-    borderRadius: 12,
+    borderRadius: Radius.md,
     alignItems: 'center',
+  },
+  pressed: {
+    opacity: 0.78,
   },
 });

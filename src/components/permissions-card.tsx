@@ -1,9 +1,11 @@
+import { SymbolView } from 'expo-symbols';
 import React from 'react';
 import { Alert, Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { getCardStyle, Radius } from '@/constants/theme';
 import { useFocus } from '@/context/focus-context';
-import { useTheme } from '@/hooks/use-theme';
+import { useResolvedColorScheme, useTheme } from '@/hooks/use-theme';
 import {
   requestExactAlarmPermission,
   requestNotificationPermission,
@@ -11,6 +13,7 @@ import {
 
 export function PermissionsCard() {
   const theme = useTheme();
+  const scheme = useResolvedColorScheme();
   const {
     t,
     notificationsGranted,
@@ -23,6 +26,8 @@ export function PermissionsCard() {
   if (!hasMissingPermissions) {
     return null;
   }
+
+  const cardStyle = getCardStyle(scheme);
 
   const handleRequestNotifications = async () => {
     const granted = await requestNotificationPermission();
@@ -48,8 +53,19 @@ export function PermissionsCard() {
   };
 
   return (
-    <View style={[styles.card, { backgroundColor: theme.backgroundElement }]}>
-      <ThemedText type="smallBold">{t.schedule.permissionsTitle}</ThemedText>
+    <View style={[styles.card, cardStyle]}>
+      <View style={styles.headerRow}>
+        <View style={[styles.iconBox, { backgroundColor: theme.warningSoft }]}>
+          <SymbolView
+            name={{ ios: 'exclamationmark.shield.fill', android: 'security', web: 'security' }}
+            size={16}
+            tintColor={theme.warning}
+          />
+        </View>
+        <ThemedText type="smallBold" style={styles.headerTitle} numberOfLines={1}>
+          {t.schedule.permissionsTitle}
+        </ThemedText>
+      </View>
 
       <View style={styles.row}>
         <ThemedText type="small" style={styles.rowText}>
@@ -57,9 +73,11 @@ export function PermissionsCard() {
         </ThemedText>
         {!notificationsGranted && (
           <Pressable
-            style={[styles.btn, { backgroundColor: '#2563EB' }]}
+            style={[styles.btn, { backgroundColor: theme.primary }]}
             onPress={() => void handleRequestNotifications()}>
-            <ThemedText style={styles.btnText}>{t.schedule.requestPermission}</ThemedText>
+            <ThemedText style={styles.btnText} numberOfLines={1}>
+              {t.schedule.requestPermission}
+            </ThemedText>
           </Pressable>
         )}
       </View>
@@ -71,27 +89,47 @@ export function PermissionsCard() {
           </ThemedText>
           {!exactAlarmGranted && (
             <Pressable
-              style={[styles.btn, { backgroundColor: '#2563EB' }]}
+              style={[styles.btn, { backgroundColor: theme.primary }]}
               onPress={() => void handleRequestExactAlarm()}>
-              <ThemedText style={styles.btnText}>{t.schedule.requestPermission}</ThemedText>
+              <ThemedText style={styles.btnText} numberOfLines={1}>
+                {t.schedule.requestPermission}
+              </ThemedText>
             </Pressable>
           )}
         </View>
       )}
 
-      <ThemedText type="smallBold">{t.schedule.batteryTipTitle}</ThemedText>
-      <ThemedText type="small" themeColor="textSecondary">
-        {t.schedule.batteryTipBody}
-      </ThemedText>
+      <View style={[styles.tipBox, { backgroundColor: theme.surfaceElevated }]}>
+        <ThemedText type="smallBold">{t.schedule.batteryTipTitle}</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          {t.schedule.batteryTipBody}
+        </ThemedText>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 18,
+    borderRadius: Radius.lg,
     padding: 16,
     gap: 12,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  headerTitle: {
+    flex: 1,
+  },
+  iconBox: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
   },
   row: {
     flexDirection: 'row',
@@ -103,13 +141,19 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   btn: {
+    flexShrink: 0,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: 10,
+    borderRadius: Radius.sm,
   },
   btnText: {
     color: '#FFFFFF',
     fontWeight: '700',
     fontSize: 12,
+  },
+  tipBox: {
+    borderRadius: Radius.md,
+    padding: 12,
+    gap: 4,
   },
 });

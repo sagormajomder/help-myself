@@ -108,6 +108,11 @@ export interface TranslationStrings {
     batteryTipTitle: string;
     batteryTipBody: string;
     validationError: string;
+    done: string;
+    appearanceTitle: string;
+    focusAlarmsTitle: string;
+    summaryWindow: string;
+    summaryCycles: string;
   };
   stats: {
     title: string;
@@ -120,6 +125,8 @@ export interface TranslationStrings {
     recentSessions: string;
     emptyHistory: string;
     clearHistory: string;
+    clearConfirmBody: string;
+    cyclesWord: string;
   };
   notifications: {
     channelChimeFocus: string;
@@ -130,6 +137,117 @@ export interface TranslationStrings {
     actionSkipRest: string;
     actionSnooze: string;
     actionStartFocus: string;
+  };
+  common: {
+    cancel: string;
+    ok: string;
+    done: string;
+    retry: string;
+    recommended: string;
+    close: string;
+  };
+  theme: {
+    label: string;
+    system: string;
+    light: string;
+    dark: string;
+  };
+  auth: {
+    welcomeTitle: string;
+    welcomeSubtitle: string;
+    featureSyncTitle: string;
+    featureSyncDesc: string;
+    featureBackupTitle: string;
+    featureBackupDesc: string;
+    featureOfflineTitle: string;
+    featureOfflineDesc: string;
+    continueGoogle: string;
+    continueGuest: string;
+    guestNote: string;
+    accountSectionTitle: string;
+    guestTitle: string;
+    guestDesc: string;
+    guestBadge: string;
+    syncedBadge: string;
+    syncingBadge: string;
+    signInToSave: string;
+    googleSignedInAs: string;
+    syncNow: string;
+    reconnectGoogle: string;
+    reconnectNeededStatus: string;
+    reconnectNeededBody: string;
+    signOut: string;
+    signOutConfirmTitle: string;
+    signOutConfirmBody: string;
+    deleteCloudBtn: string;
+    deleteCloudConfirmTitle: string;
+    deleteCloudConfirmBody: string;
+    deleteCloudConfirmAction: string;
+    deleteCloudSuccess: string;
+    deleteCloudOffline: string;
+    deleteCloudAuthRequired: string;
+    deleteCloudFailed: string;
+    syncStatusSynced: string;
+    syncStatusSyncing: string;
+    syncStatusPending: string;
+    syncStatusOffline: string;
+    syncStatusError: string;
+    lastSynced: string;
+    neverSynced: string;
+    webUnsupported: string;
+    configMissingTitle: string;
+    configMissingBody: string;
+    signInFailed: string;
+    conflictTitle: string;
+    conflictBody: string;
+    mergeBoth: string;
+    restoreFromGoogle: string;
+    keepDeviceData: string;
+    slideBadge1: string;
+    slideTitle1: string;
+    slideDesc1: string;
+    slideBadge2: string;
+    slideTitle2: string;
+    slideDesc2: string;
+    slideBadge3: string;
+    slideTitle3: string;
+    slideDesc3: string;
+    rhythmLabel: string;
+    rhythmPomodoro: string;
+    rhythmStudy: string;
+    rhythmOffice: string;
+    rhythmSummary: string;
+    previewAlarmBtn: string;
+    previewAlarmPlaying: string;
+    previewVoiceSampleEn: string;
+    previewVoiceSampleBn: string;
+    soundToggle: string;
+    voiceToggle: string;
+    stepFocus: string;
+    stepAlarms: string;
+    stepSync: string;
+    nextStep: string;
+    starterNote: string;
+  };
+  backup: {
+    sectionTitle: string;
+    sectionDesc: string;
+    formatBadge: string;
+    exportBtn: string;
+    saveToDeviceBtn: string;
+    shareBtn: string;
+    importBtn: string;
+    exportSuccess: string;
+    saveSuccess: string;
+    exportError: string;
+    exportDialogTitle: string;
+    importErrorInvalid: string;
+    importErrorRead: string;
+    previewTitle: string;
+    previewSummary: string;
+    mergeOption: string;
+    replaceOption: string;
+    importSuccess: string;
   };
 }
 
@@ -158,10 +276,10 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       cycleInfo: 'প্রতি সাইকেল',
       todayTotalFocus: 'আজ মোট ফোকাস',
       cyclesCompleted: 'সম্পন্ন সাইকেল',
-      nextAlarmAt: 'পরবর্তী অ্যালার্ম',
+      nextAlarmAt: 'অ্যালার্ম',
       startsAt: 'শুরু হবে',
-      readyInRange: 'শিডিউল প্রস্তুত · শুরু করতে নিচে ট্যাপ করুন',
-      noActiveDay: 'আজকের দিনটি অ্যাক্টিভ দিনে সিলেক্ট করা নেই',
+      readyInRange: 'প্রস্তুত · নিচে ট্যাপ করে শুরু করুন',
+      noActiveDay: 'আজ অ্যাক্টিভ দিন নয়',
       timelineTitle: 'আজকের টাইমলাইন',
       focusLabel: 'ফোকাস',
       restLabel: 'রেস্ট',
@@ -171,8 +289,8 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
         resume: 'চালু করুন',
         startRest: 'রেস্ট শুরু করুন',
         startFocus: 'ফোকাস শুরু করুন',
-        stopFocus: 'ফোকাস বন্ধ করুন',
-        createCustom: 'কাস্টম প্রোফাইল',
+        stopFocus: 'ফোকাস বন্ধ',
+        createCustom: 'কাস্টম রুটিন',
         skipRest: 'রেস্ট স্কিপ',
         snooze5: '+৫ মি. স্নুজ',
         resetDay: 'রিসেট',
@@ -188,14 +306,14 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       },
       individualTimer: {
         chipLabel: 'স্বতন্ত্র টাইমার',
-        headerSubtitle: 'প্রোফাইল সেভ ছাড়াই · কোনো রেস্ট নেই',
-        durationTitle: 'টাইমারের সময় (কোনো রেস্ট নেই)',
+        headerSubtitle: 'সেভ ছাড়াই · কোনো রেস্ট নেই',
+        durationTitle: 'টাইমারের সময় (রেস্ট ছাড়া)',
         noRestHint: 'এটি এককালীন ফোকাস টাইমার — কোনো রেস্ট বা বিরতি থাকবে না।',
-        readySubtitle: 'সময় সেট করে শুরু করুন · রেস্ট ছাড়া',
+        readySubtitle: 'সময় সেট করে শুরু করুন',
         completedPhase: 'টাইমার শেষ',
         completedSubtitle: 'ফোকাস টাইমার সম্পন্ন হয়েছে',
         startButton: 'টাইমার শুরু করুন',
-        stopButton: 'টাইমার বন্ধ করুন',
+        stopButton: 'টাইমার বন্ধ',
         sessionName: 'স্বতন্ত্র টাইমার',
         sessionTitle: 'সেশন প্রিভিউ',
         invalidDuration: 'সঠিক ফোকাস মিনিট দিন (সর্বনিম্ন ১ মিনিট)।',
@@ -210,13 +328,13 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       deleteProfile: 'মুছুন',
       activateProfile: 'চালু করুন',
       activeBadge: 'অ্যাক্টিভ',
-      timeRangeTitle: 'দৈনিক সময়সীমা (লোকাল টাইম)',
+      timeRangeTitle: 'দৈনিক সময়সীমা',
       startTime: 'শুরু',
       endTime: 'শেষ',
       overnightHint: 'রাত পেরিয়ে পরের দিন পর্যন্ত চলবে (Overnight)',
-      focusIntervalTitle: 'কতক্ষণ পরপর অ্যালার্ম দেবে (Focus)',
+      focusIntervalTitle: 'ফোকাস অ্যালার্ম (Focus)',
       restDurationTitle: 'বিরতির সময় (Rest)',
-      customMinutes: 'কাস্টম (মিনিট)',
+      customMinutes: 'কাস্টম',
       minutesUnit: 'মিনিট',
       activeDaysTitle: 'সপ্তাহের অ্যাক্টিভ দিন',
       daysShort: ['রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহঃ', 'শুক্র', 'শনি'],
@@ -228,8 +346,8 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       voiceLabel: 'ভয়েস অ্যানাউন্সমেন্ট',
       voiceDesc: 'অ্যাপ খোলা থাকলে মুখে বলে দেবে, আর লকড থাকলে নোটিফিকেশন ভয়েস ক্লিপ বাজবে।',
       vibrationLabel: 'ভাইব্রেশন',
-      saveButton: 'প্রোফাইল সেভ করুন',
-      saveAndStartButton: 'সেভ ও ফোকাস শুরু করুন',
+      saveButton: 'সেভ করুন',
+      saveAndStartButton: 'সেভ ও শুরু করুন',
       savedToast: 'প্রোফাইল সেভ হয়েছে! চাইলে এখনই ফোকাস শুরু করতে পারেন।',
       permissionsTitle: 'পারমিশন ও ডিভাইস',
       notificationsOk: 'নোটিফিকেশন পারমিশন চালু আছে',
@@ -244,18 +362,25 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       batteryTipBody:
         'Xiaomi, Samsung বা OnePlus ফোনে ঠিক সময়ে অ্যালার্ম পেতে App Info -> Battery-তে "Unrestricted" সিলেক্ট করুন।',
       validationError: 'শুরু ও শেষের সময় এবং ফোকাস মিনিট সঠিকভাবে দিন (ফোকাস >= ১ মিনিট)।',
+      done: 'সম্পন্ন',
+      appearanceTitle: 'অ্যাপিয়ারেন্স ও ভাষা',
+      focusAlarmsTitle: 'ফোকাস ও অ্যালার্ম',
+      summaryWindow: 'দৈনিক সময়সীমা',
+      summaryCycles: 'আনুমানিক সাইকেল',
     },
     stats: {
       title: 'ফোকাস পরিসংখ্যান',
       todayFocus: 'আজকের ফোকাস',
       weekFocus: 'শেষ ৭ দিন',
       totalCycles: 'মোট সাইকেল',
-      streak: 'ধারাবাহিক স্ট্রিক',
+      streak: 'টানা স্ট্রিক',
       daysUnit: 'দিন',
-      last7Days: 'শেষ ৭ দিনের অগ্রগতি',
+      last7Days: 'শেষ ৭ দিন',
       recentSessions: 'সাম্প্রতিক ফোকাস সেশন',
       emptyHistory: 'এখনো কোনো ফোকাস সেশন সম্পন্ন হয়নি। প্রথম সাইকেল শেষ হলে এখানে দেখা যাবে!',
       clearHistory: 'হিস্ট্রি মুছুন',
+      clearConfirmBody: 'আপনার সব ফোকাস সেশন হিস্ট্রি মুছে ফেলা হবে।',
+      cyclesWord: 'সাইকেল',
     },
     notifications: {
       channelChimeFocus: 'ফোকাস শেষ (চাইম)',
@@ -266,6 +391,127 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       actionSkipRest: 'স্কিপ রেস্ট',
       actionSnooze: '+৫ মি. স্নুজ',
       actionStartFocus: 'ফোকাস শুরু',
+    },
+    common: {
+      cancel: 'বাতিল',
+      ok: 'ঠিক আছে',
+      done: 'সম্পন্ন',
+      retry: 'আবার চেষ্টা',
+      recommended: 'প্রস্তাবিত',
+      close: 'বন্ধ',
+    },
+    theme: {
+      label: 'থিম',
+      system: 'সিস্টেম',
+      light: 'লাইট',
+      dark: 'ডার্ক',
+    },
+    auth: {
+      welcomeTitle: 'Help Myself-এ স্বাগতম',
+      welcomeSubtitle:
+        'ফোকাস রুটিন তৈরি করুন, ব্যাকগ্রাউন্ড অ্যালার্ম পান এবং আপনার অগ্রগতি নিরাপদে রাখুন।',
+      featureSyncTitle: 'Google অ্যাকাউন্টে অটো সেভ',
+      featureSyncDesc: 'প্রোফাইল, সেটিংস ও ফোকাস হিস্ট্রি স্বয়ংক্রিয়ভাবে Google-এ ব্যাকআপ থাকবে।',
+      featureBackupTitle: 'সহজ এক্সপোর্ট ও ইমপোর্ট',
+      featureBackupDesc: 'যেকোনো সময় একটি JSON ফাইল হিসেবে ডেটা সংরক্ষণ বা পুনরুদ্ধার করুন।',
+      featureOfflineTitle: 'গেস্ট মোডে অফলাইন ব্যবহার',
+      featureOfflineDesc: 'লগইন ছাড়াই সব ফিচার ব্যবহার করুন; পরে সেটিংস থেকে Google যুক্ত করুন।',
+      continueGoogle: 'Google দিয়ে চালিয়ে যান',
+      continueGuest: 'গেস্ট হিসেবে চালিয়ে যান',
+      guestNote: 'পরে যেকোনো সময় সেটিংস থেকে Google অ্যাকাউন্ট যুক্ত করতে পারবেন।',
+      accountSectionTitle: 'অ্যাকাউন্ট ও সিঙ্ক',
+      guestTitle: 'গেস্ট মোড',
+      guestDesc: 'ডেটা শুধুমাত্র এই ডিভাইসে সংরক্ষিত আছে। অটো ব্যাকআপের জন্য Google লগইন করুন।',
+      guestBadge: 'গেস্ট',
+      syncedBadge: 'সিঙ্কড',
+      syncingBadge: 'সিঙ্ক হচ্ছে…',
+      signInToSave: 'ডেটা সেভ করতে Google লগইন করুন',
+      googleSignedInAs: 'Google-এ স্বয়ংক্রিয়ভাবে সংরক্ষিত হচ্ছে',
+      syncNow: 'এখনই সিঙ্ক করুন',
+      reconnectGoogle: 'আবার Google যুক্ত করুন',
+      reconnectNeededStatus: 'Google সেশন মেয়াদোত্তীর্ণ · পুনরায় যুক্ত করুন',
+      reconnectNeededBody:
+        'আপনার Google সাইন-ইন সেশনের মেয়াদ শেষ বা বাতিল হয়েছে। সিঙ্ক চালু রাখতে আবার Google যুক্ত করুন।',
+      signOut: 'সাইন আউট',
+      signOutConfirmTitle: 'সাইন আউট করবেন?',
+      signOutConfirmBody:
+        'আপনার বর্তমান ডেটা এই ডিভাইসে গেস্ট মোডে থেকে যাবে, তবে নতুন পরিবর্তন আর Google-এ সিঙ্ক হবে না।',
+      deleteCloudBtn: 'ক্লাউড ব্যাকআপ মুছুন ও ডিসকানেক্ট',
+      deleteCloudConfirmTitle: 'ক্লাউড ব্যাকআপ মুছে ফেলবেন?',
+      deleteCloudConfirmBody:
+        'এটি আপনার Google Drive-এ সংরক্ষিত ক্লাউড ব্যাকআপ স্থায়ীভাবে মুছে ফেলবে এবং Google অ্যাকাউন্ট ডিসকানেক্ট করবে। এই ডিভাইসের লোকাল ডেটা গেস্ট মোডে থেকে যাবে।',
+      deleteCloudConfirmAction: 'মুছুন ও ডিসকানেক্ট',
+      deleteCloudSuccess:
+        'Google Drive ব্যাকআপ মুছে ফেলা হয়েছে এবং অ্যাকাউন্ট ডিসকানেক্ট করা হয়েছে।',
+      deleteCloudOffline: 'ক্লাউড ব্যাকআপ মুছতে ইন্টারনেট সংযোগ প্রয়োজন।',
+      deleteCloudAuthRequired:
+        'ক্লাউড ব্যাকআপ মুছতে অনুগ্রহ করে আগে Google অ্যাকাউন্ট আবার যুক্ত করুন।',
+      deleteCloudFailed: 'ক্লাউড ব্যাকআপ মুছে ফেলা যায়নি।',
+      syncStatusSynced: 'Google-এ সেভ হয়েছে',
+      syncStatusSyncing: 'Google-এ সিঙ্ক হচ্ছে…',
+      syncStatusPending: 'অপেক্ষমাণ পরিবর্তন রয়েছে',
+      syncStatusOffline: 'অফলাইন · পরে সিঙ্ক হবে',
+      syncStatusError: 'সিঙ্ক ব্যর্থ হয়েছে',
+      lastSynced: 'শেষ সিঙ্ক',
+      neverSynced: 'এখনো সিঙ্ক হয়নি',
+      webUnsupported:
+        'নেটিভ Google ক্লাউড সিঙ্ক Android/iOS ডেভেলপমেন্ট বিল্ডে কাজ করে। ওয়েবে JSON এক্সপোর্ট/ইমপোর্ট ব্যবহার করুন।',
+      configMissingTitle: 'Google OAuth কনফিগারেশন প্রয়োজন',
+      configMissingBody:
+        'Google Sign-In চালু করতে .env ফাইলে EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID সেট করুন।',
+      signInFailed: 'Google সাইন-ইন সম্পন্ন করা যায়নি।',
+      conflictTitle: 'আগের Google ব্যাকআপ পাওয়া গেছে',
+      conflictBody:
+        'এই ডিভাইসের গেস্ট ডেটা এবং আপনার Google অ্যাকাউন্টের ডেটা কীভাবে সমন্বয় করতে চান?',
+      mergeBoth: 'দুটো একসাথে মার্জ করুন (প্রস্তাবিত)',
+      restoreFromGoogle: 'Google ব্যাকআপ রিস্টোর করুন',
+      keepDeviceData: 'এই ডিভাইসের ডেটা রাখুন',
+      slideBadge1: 'স্মার্ট ফোকাস রিদম',
+      slideTitle1: 'নিজের ছন্দে ফোকাস ও বিরতি সাজান',
+      slideDesc1: 'একটি স্টার্টার রিদম ট্যাপ করে প্রিভিউ দেখুন — পরে শিডিউল থেকে ইচ্ছামতো বদলাতে পারবেন।',
+      slideBadge2: 'নির্ভরযোগ্য অ্যালার্ম ও ভয়েস',
+      slideTitle2: 'সময়মতো অ্যালার্ম ও বাংলা/ইংরেজি ভয়েস',
+      slideDesc2: 'ফোন লক থাকলেও ঠিক সময়ে চাইম ও ভয়েস অ্যানাউন্সমেন্ট পান। নিচে ট্যাপ করে টেস্ট করুন!',
+      slideBadge3: 'নিরাপদ সিঙ্ক ও ব্যাকআপ',
+      slideTitle3: 'সব ডিভাইসে ডেটা রাখুন নিরাপদ',
+      slideDesc3: 'Google অটো-সিঙ্ক, অফলাইন গেস্ট মোড কিংবা পোর্টেবল JSON ব্যাকআপ — যেভাবে আপনার সুবিধা।',
+      rhythmLabel: 'স্টার্টার রিদম বেছে নিন',
+      rhythmPomodoro: '২৫/৫ পোমোডোরো',
+      rhythmStudy: '৪৫/১০ ডিপ স্টাডি',
+      rhythmOffice: '৬০/৫ অফিস ফোকাস',
+      rhythmSummary: '{focus} মি. ফোকাস · {rest} মি. রেস্ট · দৈনিক ~{cycles} সাইকেল',
+      previewAlarmBtn: 'সাউন্ড ও ভয়েস টেস্ট করুন',
+      previewAlarmPlaying: 'বাজছে…',
+      previewVoiceSampleEn: '25 minutes total focus done. Take a 5 minute rest now.',
+      previewVoiceSampleBn: 'দারুণ! ২৫ মিনিট ফোকাস সম্পন্ন হয়েছে। এখন ৫ মিনিট রেস্ট নাও।',
+      soundToggle: 'সাউন্ড',
+      voiceToggle: 'ভয়েস',
+      stepFocus: 'রিদম',
+      stepAlarms: 'অ্যালার্ম',
+      stepSync: 'সিঙ্ক',
+      nextStep: 'পরবর্তী',
+      starterNote: 'অ্যাপ ওপেন হলে আপনার নির্বাচিত প্রোফাইলটি অ্যাক্টিভ থাকবে।',
+    },
+    backup: {
+      sectionTitle: 'ব্যাকআপ ও রিস্টোর',
+      sectionDesc:
+        'আপনার প্রোফাইল, সেটিংস ও ফোকাস হিস্ট্রি পোর্টেবল JSON ফাইল হিসেবে ফোনের ফোল্ডারে সেভ, শেয়ার বা রিস্টোর করুন।',
+      formatBadge: 'JSON (.json)',
+      exportBtn: 'এক্সপোর্ট (.json)',
+      saveToDeviceBtn: 'ডিভাইসে সেভ',
+      shareBtn: 'অন্য অ্যাপে শেয়ার (Drive / সোশ্যাল)',
+      importBtn: 'ইমপোর্ট (.json)',
+      exportSuccess: 'ব্যাকআপ ফাইল তৈরি হয়েছে!',
+      saveSuccess: 'সেভ হয়েছে: {fileName}',
+      exportError: 'ডেটা এক্সপোর্ট করা যায়নি।',
+      exportDialogTitle: 'Help Myself ব্যাকআপ এক্সপোর্ট',
+      importErrorInvalid: 'সঠিক Help Myself ব্যাকআপ JSON ফাইল নির্বাচন করুন।',
+      importErrorRead: 'নির্বাচিত ফাইলটি পড়া যায়নি।',
+      previewTitle: 'ব্যাকআপ প্রিভিউ',
+      previewSummary: '{profiles}টি প্রোফাইল · {sessions}টি সেশন · {date}',
+      mergeOption: 'আগের ডেটার সাথে মার্জ (প্রস্তাবিত)',
+      replaceOption: 'সব ডেটা রিপ্লেস করুন',
+      importSuccess: 'ডেটা সফলভাবে ইমপোর্ট হয়েছে!',
     },
   },
   en: {
@@ -380,6 +626,11 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       batteryTipBody:
         'On Xiaomi, Samsung, or OnePlus phones, set Battery to "Unrestricted" in App Info so alarms are never delayed.',
       validationError: 'Please enter valid start/end times and focus duration (>= 1 min).',
+      done: 'Done',
+      appearanceTitle: 'Appearance & Language',
+      focusAlarmsTitle: 'Focus & Alarms',
+      summaryWindow: 'Daily Window',
+      summaryCycles: 'Est. Cycles',
     },
     stats: {
       title: 'Focus Statistics',
@@ -392,6 +643,8 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       recentSessions: 'Recent Focus Sessions',
       emptyHistory: 'No focus sessions recorded yet. Finish your first cycle to see stats here!',
       clearHistory: 'Clear History',
+      clearConfirmBody: 'This will permanently delete all recorded focus session logs on this device.',
+      cyclesWord: 'cycles',
     },
     notifications: {
       channelChimeFocus: 'Focus Complete (Chime)',
@@ -402,6 +655,127 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       actionSkipRest: 'Skip Rest',
       actionSnooze: 'Snooze +5m',
       actionStartFocus: 'Start Focus',
+    },
+    common: {
+      cancel: 'Cancel',
+      ok: 'OK',
+      done: 'Done',
+      retry: 'Retry',
+      recommended: 'Recommended',
+      close: 'Close',
+    },
+    theme: {
+      label: 'Theme',
+      system: 'System',
+      light: 'Light',
+      dark: 'Dark',
+    },
+    auth: {
+      welcomeTitle: 'Welcome to Help Myself',
+      welcomeSubtitle:
+        'Build structured focus routines, get reliable alarms, and keep your progress safe everywhere.',
+      featureSyncTitle: 'Auto-Save to Google Account',
+      featureSyncDesc: 'Profiles, preferences, and focus logs stay backed up automatically.',
+      featureBackupTitle: 'Portable Export & Import',
+      featureBackupDesc: 'Back up or move your data anytime using a single JSON file.',
+      featureOfflineTitle: 'Private Guest Mode',
+      featureOfflineDesc: 'Start offline right away and link Google later from Settings.',
+      continueGoogle: 'Continue with Google',
+      continueGuest: 'Continue as Guest',
+      guestNote: 'You can sign in with Google anytime in Settings to back up your data.',
+      accountSectionTitle: 'Account & Cloud Sync',
+      guestTitle: 'Guest Mode',
+      guestDesc: 'Data is saved on this device only. Sign in with Google to auto-save to the cloud.',
+      guestBadge: 'Guest',
+      syncedBadge: 'Synced',
+      syncingBadge: 'Syncing…',
+      signInToSave: 'Sign in with Google to Save Data',
+      googleSignedInAs: 'Auto-saving to Google Account',
+      syncNow: 'Sync Now',
+      reconnectGoogle: 'Reconnect Google',
+      reconnectNeededStatus: 'Google session expired · reconnect required',
+      reconnectNeededBody:
+        'Your Google session has expired or was revoked. Reconnect your Google account to resume syncing.',
+      signOut: 'Sign Out',
+      signOutConfirmTitle: 'Sign out of Google?',
+      signOutConfirmBody:
+        'Your current data stays on this device in Guest mode, and new changes will no longer sync to Google.',
+      deleteCloudBtn: 'Delete Cloud Backup & Disconnect',
+      deleteCloudConfirmTitle: 'Delete Cloud Backup?',
+      deleteCloudConfirmBody:
+        'This will permanently delete your cloud backup from Google Drive and disconnect your Google account. Your local data on this device will remain in Guest mode.',
+      deleteCloudConfirmAction: 'Delete & Disconnect',
+      deleteCloudSuccess:
+        'Your Google Drive backup has been deleted and your Google account is disconnected.',
+      deleteCloudOffline: 'An internet connection is required to delete your cloud backup.',
+      deleteCloudAuthRequired:
+        'Please reconnect your Google account first so we can delete the cloud backup.',
+      deleteCloudFailed: 'Could not delete the cloud backup.',
+      syncStatusSynced: 'Saved to Google',
+      syncStatusSyncing: 'Syncing to Google…',
+      syncStatusPending: 'Pending local changes',
+      syncStatusOffline: 'Offline · will sync automatically',
+      syncStatusError: 'Sync failed',
+      lastSynced: 'Last synced',
+      neverSynced: 'Not synced yet',
+      webUnsupported:
+        'Native Google Cloud Sync runs on Android/iOS builds. On Web, use JSON Export/Import below.',
+      configMissingTitle: 'Google OAuth Setup Required',
+      configMissingBody:
+        'Set EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID in your .env file and rebuild to enable Google Sign-In.',
+      signInFailed: 'Could not complete Google Sign-In.',
+      conflictTitle: 'Existing Google Backup Found',
+      conflictBody:
+        'You have local Guest data and an existing backup in your Google account. How would you like to proceed?',
+      mergeBoth: 'Merge Both (Recommended)',
+      restoreFromGoogle: 'Restore from Google',
+      keepDeviceData: 'Keep Device Data',
+      slideBadge1: 'Smart Focus Rhythm',
+      slideTitle1: 'Build your own focus & rest flow',
+      slideDesc1: 'Tap a starter rhythm below to preview your daily cadence — customizable anytime.',
+      slideBadge2: 'Exact Alarms & Voice',
+      slideTitle2: 'On-time chimes & bilingual voice cues',
+      slideDesc2: 'Get reliable background alarms and spoken totals in English or Bengali. Try it live!',
+      slideBadge3: 'Safe Sync & Backup',
+      slideTitle3: 'Keep your progress safe everywhere',
+      slideDesc3: 'Choose automatic Google Cloud backup, instant offline Guest mode, or portable JSON export.',
+      rhythmLabel: 'Choose a starter rhythm',
+      rhythmPomodoro: '25/5 Pomodoro',
+      rhythmStudy: '45/10 Deep Study',
+      rhythmOffice: '60/5 Office Focus',
+      rhythmSummary: '{focus}m focus · {rest}m rest · ~{cycles} cycles / day',
+      previewAlarmBtn: 'Test Chime & Voice',
+      previewAlarmPlaying: 'Playing…',
+      previewVoiceSampleEn: '25 minutes total focus done. Take a 5 minute rest now.',
+      previewVoiceSampleBn: 'দারুণ! ২৫ মিনিট ফোকাস সম্পন্ন হয়েছে। এখন ৫ মিনিট রেস্ট নাও।',
+      soundToggle: 'Sound',
+      voiceToggle: 'Voice',
+      stepFocus: 'Rhythm',
+      stepAlarms: 'Alarms',
+      stepSync: 'Sync',
+      nextStep: 'Next',
+      starterNote: 'Your selected profile will be active as soon as the app opens.',
+    },
+    backup: {
+      sectionTitle: 'Data Backup & Restore',
+      sectionDesc:
+        'Save your focus profiles, settings, and session history to a local folder, share via apps, or restore from JSON.',
+      formatBadge: 'JSON (.json)',
+      exportBtn: 'Export Data (.json)',
+      saveToDeviceBtn: 'Save to Device',
+      shareBtn: 'Share via Apps (Drive, Messaging…)',
+      importBtn: 'Import (.json)',
+      exportSuccess: 'Backup file exported!',
+      saveSuccess: 'Saved: {fileName}',
+      exportError: 'Could not export backup data.',
+      exportDialogTitle: 'Export Help Myself Backup',
+      importErrorInvalid: 'Please select a valid Help Myself JSON backup file.',
+      importErrorRead: 'Could not read the selected file.',
+      previewTitle: 'Restore Backup Preview',
+      previewSummary: '{profiles} profiles · {sessions} focus sessions · {date}',
+      mergeOption: 'Merge with Current Data (Recommended)',
+      replaceOption: 'Replace All Local Data',
+      importSuccess: 'Backup imported successfully!',
     },
   },
 };
@@ -415,6 +789,42 @@ export function formatDurationText(totalMinutes: number, lang: AppLanguage): str
     if (hours > 0 && mins > 0) return `${hours} ঘণ্টা ${mins} মিনিট`;
     if (hours > 0) return `${hours} ঘণ্টা`;
     return `${mins} মিনিট`;
+  }
+
+  const hourLabel = hours === 1 ? 'hour' : 'hours';
+  const minLabel = mins === 1 ? 'minute' : 'minutes';
+
+  if (hours > 0 && mins > 0) return `${hours} ${hourLabel} ${mins} ${minLabel}`;
+  if (hours > 0) return `${hours} ${hourLabel}`;
+  return `${mins} ${minLabel}`;
+}
+
+/** Expands shorthand English duration units (e.g. 25m, 5 min, 1h) so TTS never reads "m" as meters. */
+export function normalizeEnglishSpeechText(text: string): string {
+  return text
+    .replace(
+      /\b(\d+(?:\.\d+)?)\s*(?:hrs?|h)(?![a-zA-Z])(\d)?/gi,
+      (_, raw: string, nextDigit?: string) => {
+        const value = Number(raw);
+        const label = value === 1 ? 'hour' : 'hours';
+        return nextDigit ? `${raw} ${label} ${nextDigit}` : `${raw} ${label}`;
+      }
+    )
+    .replace(/\b(\d+(?:\.\d+)?)\s*(?:mins?|m)(?![a-zA-Z])/gi, (_, raw: string) => {
+      const value = Number(raw);
+      return `${raw} ${value === 1 ? 'minute' : 'minutes'}`;
+    });
+}
+
+export function formatCompactDurationText(totalMinutes: number, lang: AppLanguage): string {
+  const safeMinutes = Math.max(0, Math.round(totalMinutes));
+  const hours = Math.floor(safeMinutes / 60);
+  const mins = safeMinutes % 60;
+
+  if (lang === 'bn') {
+    if (hours > 0 && mins > 0) return `${hours} ঘ. ${mins} মি.`;
+    if (hours > 0) return `${hours} ঘণ্টা`;
+    return `${mins} মি.`;
   }
 
   if (hours > 0 && mins > 0) return `${hours}h ${mins}m`;
@@ -446,7 +856,7 @@ export function buildFocusDoneMessage(
   if (restMinutes > 0) {
     return {
       title: `${totalStr} Total Focus Done!`,
-      body: `You focused for ${totalStr} in total. Take a ${restStr} rest now, then focus again.`,
+      body: `You focused for ${totalStr} in total. Take a rest for ${restStr} now, then focus again.`,
     };
   }
   return {
@@ -498,6 +908,6 @@ export function buildIndividualDoneMessage(
   }
   return {
     title: `${durStr} Timer Complete!`,
-    body: `Great job! You completed a ${durStr} individual focus session.`,
+    body: `Great job! You completed an individual focus session of ${durStr}.`,
   };
 }

@@ -1,7 +1,9 @@
 export type AppLanguage = 'bn' | 'en';
+export type AppThemeMode = 'system' | 'light' | 'dark';
 
 export interface AppSettings {
   language: AppLanguage;
+  themeMode: AppThemeMode;
   autoContinue: boolean;
   soundEnabled: boolean;
   voiceEnabled: boolean;
@@ -22,6 +24,8 @@ export interface FocusProfile {
   /** JS Date.getDay() values: 0 = Sun, 1 = Mon, ..., 6 = Sat */
   activeDays: number[];
   isActive: boolean;
+  /** Epoch ms when this profile was last created or edited */
+  updatedAt?: number;
 }
 
 export type SlotType = 'focus' | 'rest';

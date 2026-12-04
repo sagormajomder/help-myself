@@ -1,5 +1,6 @@
 import * as Speech from 'expo-speech';
 
+import { normalizeEnglishSpeechText } from '@/i18n/translations';
 import type { AppLanguage } from '@/types/focus';
 
 let cachedVoices: Speech.Voice[] | null = null;
@@ -33,10 +34,13 @@ export async function speakAnnouncement(
     }
 
     const chosenLang = await pickBestLanguageTag(lang);
-    const spokenText =
+    const rawSpokenText =
       lang === 'bn' && chosenLang === 'en-US' && fallbackEnglishText
         ? fallbackEnglishText
         : text;
+    const spokenText = chosenLang.toLowerCase().startsWith('en')
+      ? normalizeEnglishSpeechText(rawSpokenText)
+      : rawSpokenText;
 
     Speech.speak(spokenText, {
       language: chosenLang,

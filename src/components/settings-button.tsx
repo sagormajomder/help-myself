@@ -2,12 +2,15 @@ import { SymbolView } from 'expo-symbols';
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { getCardStyle } from '@/constants/theme';
 import { useFocus } from '@/context/focus-context';
-import { useTheme } from '@/hooks/use-theme';
+import { useResolvedColorScheme, useTheme } from '@/hooks/use-theme';
 
 export function SettingsButton() {
   const theme = useTheme();
+  const scheme = useResolvedColorScheme();
   const { t, openSettingsModal, hasMissingPermissions } = useFocus();
+  const cardStyle = getCardStyle(scheme);
 
   return (
     <Pressable
@@ -16,24 +19,26 @@ export function SettingsButton() {
       accessibilityLabel={t.schedule.settingsTitle}
       style={({ pressed }) => [
         styles.button,
-        { backgroundColor: theme.backgroundElement },
+        cardStyle,
         pressed && styles.pressed,
       ]}>
       <SymbolView
         name={{ ios: 'gearshape', android: 'settings', web: 'settings' }}
-        size={20}
+        size={19}
         tintColor={theme.text}
       />
-      {hasMissingPermissions && <View style={styles.badgeDot} />}
+      {hasMissingPermissions && (
+        <View style={[styles.badgeDot, { backgroundColor: theme.danger }]} />
+      )}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   button: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -47,6 +52,5 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#EF4444',
   },
 });

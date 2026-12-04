@@ -22,26 +22,33 @@ import {
 } from '@/services/notification-service';
 import { playAlarmFeedback, stopAlarmSound } from '@/services/sound-service';
 import { speakAnnouncement, stopSpeech } from '@/services/speech-service';
+import { useThemePreference } from '@/context/theme-context';
 import {
   DEFAULT_PROFILES,
   DEFAULT_SETTINGS,
   initStorage,
   insertFocusSessionLog,
+  loadDeletedProfileIds,
   loadIndividualTimerState,
   loadProfiles,
   loadRuntimeState,
   loadSettings,
   loadTimerMode,
+  mergeMissingStarterProfiles,
+  replaceAllSessionLogs,
+  saveDeletedProfileIds,
   saveIndividualTimerState,
   saveProfiles,
   saveRuntimeState,
   saveSettings,
   saveTimerMode,
+  upsertSessionLogs,
 } from '@/services/storage-service';
 import type {
   AlarmEvent,
   AppSettings,
   FocusProfile,
+  FocusSessionLog,
   IndividualTimerState,
   RuntimeTimerState,
   TimelineSlot,
@@ -93,6 +100,7 @@ interface FocusContextValue {
   startIndividualTimer: (overrideMinutes?: number) => Promise<void>;
   saveProfile: (profile: FocusProfile, startImmediately?: boolean) => Promise<void>;
   setActiveProfileId: (id: string) => Promise<void>;
+  selectStarterProfile: (id: string) => Promise<void>;
   deleteProfile: (id: string) => Promise<void>;
   startFocus: () => Promise<void>;
   stopFocus: () => Promise<void>;
@@ -106,6 +114,17 @@ interface FocusContextValue {
   dismissAlarmModal: () => void;
   testAlarm: () => Promise<void>;
   bumpStatsRevision: () => void;
+  localMutationVersion: number;
+  deletedProfileIds: Record<string, number>;
+  settingsUpdatedAt: number;
+  notifyDataMutated: () => void;
+  applyExternalSnapshot: (params: {
+    settings: AppSettings;
+    profiles: FocusProfile[];
+    sessions: FocusSessionLog[];
+    deletedProfileIds?: Record<string, number>;
+    sessionMode: 'merge' | 'replace';
+  }) => Promise<void>;
 }
 
 const FocusContext = createContext<FocusContextValue | null>(null);
@@ -285,6 +304,7 @@ function normalizeIndividualForDate(
 }
 
 export function FocusProvider({ children }: { children: React.ReactNode }) {
+  const { setThemeMode } = useThemePreference();
   const [ready, setReady] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
@@ -299,9 +319,16 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
   const [settingsModalVisible, setSettingsModalVisible] = useState(false);
   const [notificationsGranted, setNotificationsGranted] = useState(true);
   const [exactAlarmGranted, setExactAlarmGranted] = useState(true);
+  const [localMutationVersion, setLocalMutationVersion] = useState(0);
+  const [deletedProfileIds, setDeletedProfileIds] = useState<Record<string, number>>({});
+  const [settingsUpdatedAt, setSettingsUpdatedAt] = useState(0);
 
   const handledSlotsRef = useRef<Set<string>>(new Set());
   const handledIndividualRef = useRef<Set<string>>(new Set());
+
+  const notifyDataMutated = useCallback(() => {
+    setLocalMutationVersion((v) => v + 1);
+  }, []);
 
   const activeProfile = useMemo(
     () => profiles.find((p) => p.isActive) ?? profiles[0] ?? DEFAULT_PROFILES[0],
@@ -360,21 +387,33 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
         loadedRuntime,
         loadedMode,
         loadedIndividual,
+        loadedDeletedIds,
       ] = await Promise.all([
         loadSettings(),
         loadProfiles(),
         loadRuntimeState(),
         loadTimerMode(),
         loadIndividualTimerState(),
+        loadDeletedProfileIds(),
       ]);
       if (!mounted) return;
 
+      const { profiles: hydratedProfiles, changed: addedStarters } =
+        mergeMissingStarterProfiles(loadedProfiles, loadedDeletedIds);
+      if (addedStarters) {
+        await saveProfiles(hydratedProfiles);
+      }
+
       setSettings(loadedSettings);
-      setProfiles(loadedProfiles);
+      setThemeMode(loadedSettings.themeMode);
+      setProfiles(hydratedProfiles);
+      setDeletedProfileIds(loadedDeletedIds);
       await setupNotificationChannelsAndCategories(loadedSettings.language);
 
       const currentActive =
-        loadedProfiles.find((p) => p.isActive) ?? loadedProfiles[0] ?? DEFAULT_PROFILES[0];
+        hydratedProfiles.find((p) => p.isActive) ??
+        hydratedProfiles[0] ??
+        DEFAULT_PROFILES[0];
       const now = Date.now();
       const win = resolveProfileWindow(currentActive, now);
       const winSlots = win
@@ -436,6 +475,7 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
           completedCyclesToday: baseCycles + 1,
         };
         setStatsRevision((v) => v + 1);
+        notifyDataMutated();
       }
       await saveIndividualTimerState(initialIndividual);
 
@@ -475,7 +515,7 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
     return () => {
       mounted = false;
     };
-  }, [syncNotifications]);
+  }, [notifyDataMutated, setThemeMode, syncNotifications]);
 
   // Trigger alarm modal, audio, haptics, and speech
   const triggerAlarm = useCallback(
@@ -607,7 +647,10 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
                 profileName: translations[curSettings.language].today.individualTimer.sessionName,
                 focusMinutes: curIndividual.durationMinutes,
                 completedAt: curIndividual.endAt,
-              }).then(() => setStatsRevision((v) => v + 1));
+              }).then(() => {
+                setStatsRevision((v) => v + 1);
+                notifyDataMutated();
+              });
 
               const nextIndividual: IndividualTimerState = {
                 ...curIndividual,
@@ -691,7 +734,10 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
               profileName: curProfile.name,
               focusMinutes: currentSlot.durationMinutes,
               completedAt: currentSlot.endAt + shift,
-            }).then(() => setStatsRevision((v) => v + 1));
+            }).then(() => {
+              setStatsRevision((v) => v + 1);
+              notifyDataMutated();
+            });
           }
 
           if (isFinal) {
@@ -793,7 +839,7 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
         void saveRuntimeState(nextState);
       }
     },
-    [syncNotifications, triggerAlarm]
+    [notifyDataMutated, syncNotifications, triggerAlarm]
   );
 
   const refreshPermissions = useCallback(async () => {
@@ -1316,8 +1362,13 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
     async (patch: Partial<AppSettings>) => {
       const next = { ...settings, ...patch };
       setSettings(next);
+      if (patch.themeMode) {
+        setThemeMode(patch.themeMode);
+      }
+      setSettingsUpdatedAt(Date.now());
       await saveSettings(next);
       await setupNotificationChannelsAndCategories(next.language);
+      notifyDataMutated();
       if (timerMode === 'individual') {
         if (individualTimer.status === 'running' && individualTimer.endAt !== null) {
           await scheduleIndividualTimerAlarm({
@@ -1338,20 +1389,35 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
         isRuntimeHalted(runtime)
       );
     },
-    [activeProfile, individualTimer, runtime, settings, slots, syncNotifications, timerMode]
+    [
+      activeProfile,
+      individualTimer,
+      notifyDataMutated,
+      runtime,
+      setThemeMode,
+      settings,
+      slots,
+      syncNotifications,
+      timerMode,
+    ]
   );
 
   const saveProfile = useCallback(
     async (profile: FocusProfile, startImmediately: boolean = false) => {
-      const exists = profiles.some((p) => p.id === profile.id);
+      const stampedProfile: FocusProfile = {
+        ...profile,
+        updatedAt: Date.now(),
+      };
+      const exists = profiles.some((p) => p.id === stampedProfile.id);
       let next = exists
-        ? profiles.map((p) => (p.id === profile.id ? profile : p))
-        : [...profiles, profile];
-      if (profile.isActive) {
-        next = next.map((p) => ({ ...p, isActive: p.id === profile.id }));
+        ? profiles.map((p) => (p.id === stampedProfile.id ? stampedProfile : p))
+        : [...profiles, stampedProfile];
+      if (stampedProfile.isActive) {
+        next = next.map((p) => ({ ...p, isActive: p.id === stampedProfile.id }));
       }
       setProfiles(next);
       await saveProfiles(next);
+      notifyDataMutated();
       if (timerMode === 'individual') {
         const resetInd: IndividualTimerState = {
           ...normalizeIndividualForDate(individualTimer, Date.now()),
@@ -1367,17 +1433,30 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
       }
       await applyNewProfilesAndResync(next, settings, startImmediately);
     },
-    [applyNewProfilesAndResync, individualTimer, profiles, settings, timerMode]
+    [
+      applyNewProfilesAndResync,
+      individualTimer,
+      notifyDataMutated,
+      profiles,
+      settings,
+      timerMode,
+    ]
   );
 
   const setActiveProfileId = useCallback(
     async (id: string) => {
-      const next = profiles.map((p) => ({ ...p, isActive: p.id === id }));
+      const now = Date.now();
+      const next = profiles.map((p) => ({
+        ...p,
+        isActive: p.id === id,
+        updatedAt: p.id === id ? now : p.updatedAt,
+      }));
       setProfiles(next);
       await saveProfiles(next);
+      notifyDataMutated();
       if (timerMode === 'individual') {
         const resetInd: IndividualTimerState = {
-          ...normalizeIndividualForDate(individualTimer, Date.now()),
+          ...normalizeIndividualForDate(individualTimer, now),
           status: 'idle',
           startedAt: null,
           endAt: null,
@@ -1390,22 +1469,86 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
       }
       await applyNewProfilesAndResync(next, settings);
     },
-    [applyNewProfilesAndResync, individualTimer, profiles, settings, timerMode]
+    [
+      applyNewProfilesAndResync,
+      individualTimer,
+      notifyDataMutated,
+      profiles,
+      settings,
+      timerMode,
+    ]
+  );
+
+  const selectStarterProfile = useCallback(
+    async (id: string) => {
+      const now = Date.now();
+      const persisted = await loadProfiles();
+      const baseProfiles = persisted.length > 0 ? persisted : profiles;
+      const nextDeleted = { ...deletedProfileIds };
+      if (nextDeleted[id]) {
+        delete nextDeleted[id];
+        setDeletedProfileIds(nextDeleted);
+        await saveDeletedProfileIds(nextDeleted);
+      }
+      const { profiles: withStarters } = mergeMissingStarterProfiles(baseProfiles, nextDeleted);
+      const next = withStarters.map((p) => ({
+        ...p,
+        isActive: p.id === id,
+        updatedAt: p.id === id ? now : p.updatedAt,
+      }));
+      setProfiles(next);
+      await saveProfiles(next);
+      notifyDataMutated();
+      if (timerMode === 'individual') {
+        const resetInd: IndividualTimerState = {
+          ...normalizeIndividualForDate(individualTimer, now),
+          status: 'idle',
+          startedAt: null,
+          endAt: null,
+          pausedAt: null,
+        };
+        setIndividualTimer(resetInd);
+        await saveIndividualTimerState(resetInd);
+        setTimerModeState('profile');
+        await saveTimerMode('profile');
+      }
+      await applyNewProfilesAndResync(next, settings, false);
+    },
+    [
+      applyNewProfilesAndResync,
+      deletedProfileIds,
+      individualTimer,
+      notifyDataMutated,
+      profiles,
+      settings,
+      timerMode,
+    ]
   );
 
   const deleteProfile = useCallback(
     async (id: string) => {
       if (profiles.length <= 1) return;
+      const now = Date.now();
       const filtered = profiles.filter((p) => p.id !== id);
       const hasActive = filtered.some((p) => p.isActive);
       const next = hasActive
         ? filtered
-        : filtered.map((p, idx) => ({ ...p, isActive: idx === 0 }));
+        : filtered.map((p, idx) => ({ ...p, isActive: idx === 0, updatedAt: now }));
+      const nextDeleted = { ...deletedProfileIds, [id]: now };
+      setDeletedProfileIds(nextDeleted);
+      await saveDeletedProfileIds(nextDeleted);
       setProfiles(next);
       await saveProfiles(next);
+      notifyDataMutated();
       await applyNewProfilesAndResync(next, settings);
     },
-    [applyNewProfilesAndResync, profiles, settings]
+    [
+      applyNewProfilesAndResync,
+      deletedProfileIds,
+      notifyDataMutated,
+      profiles,
+      settings,
+    ]
   );
 
   const dismissAlarmModal = useCallback(() => {
@@ -1453,7 +1596,43 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
 
   const bumpStatsRevision = useCallback(() => {
     setStatsRevision((v) => v + 1);
-  }, []);
+    notifyDataMutated();
+  }, [notifyDataMutated]);
+
+  const applyExternalSnapshot = useCallback(
+    async (params: {
+      settings: AppSettings;
+      profiles: FocusProfile[];
+      sessions: FocusSessionLog[];
+      deletedProfileIds?: Record<string, number>;
+      sessionMode: 'merge' | 'replace';
+    }) => {
+      const safeProfiles =
+        params.profiles.length > 0 ? params.profiles : DEFAULT_PROFILES;
+      setSettings(params.settings);
+      setThemeMode(params.settings.themeMode);
+      await saveSettings(params.settings);
+      await setupNotificationChannelsAndCategories(params.settings.language);
+
+      setProfiles(safeProfiles);
+      await saveProfiles(safeProfiles);
+
+      if (params.deletedProfileIds) {
+        setDeletedProfileIds(params.deletedProfileIds);
+        await saveDeletedProfileIds(params.deletedProfileIds);
+      }
+
+      if (params.sessionMode === 'replace') {
+        await replaceAllSessionLogs(params.sessions);
+      } else {
+        await upsertSessionLogs(params.sessions);
+      }
+
+      setStatsRevision((v) => v + 1);
+      await applyNewProfilesAndResync(safeProfiles, params.settings, false);
+    },
+    [applyNewProfilesAndResync, setThemeMode]
+  );
 
   const openSettingsModal = useCallback(() => {
     void refreshPermissions();
@@ -1577,6 +1756,7 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
     startIndividualTimer,
     saveProfile,
     setActiveProfileId,
+    selectStarterProfile,
     deleteProfile,
     startFocus,
     stopFocus,
@@ -1590,6 +1770,11 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
     dismissAlarmModal,
     testAlarm,
     bumpStatsRevision,
+    localMutationVersion,
+    deletedProfileIds,
+    settingsUpdatedAt,
+    notifyDataMutated,
+    applyExternalSnapshot,
   };
 
   return <FocusContext.Provider value={value}>{children}</FocusContext.Provider>;

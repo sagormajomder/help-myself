@@ -1,8 +1,11 @@
-import { router } from 'expo-router';
-import React, { useState } from 'react';
+import * as Haptics from 'expo-haptics';
+import { router, useFocusEffect } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
+import React, { type ComponentRef, useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  type LayoutChangeEvent,
   Platform,
   Pressable,
   ScrollView,
@@ -17,10 +20,17 @@ import { SettingsButton } from '@/components/settings-button';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { TimerRing } from '@/components/timer-ring';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import {
+  BottomTabInset,
+  getCardStyle,
+  MaxContentWidth,
+  Radius,
+  Spacing,
+} from '@/constants/theme';
+import { useAuthSync } from '@/context/auth-sync-context';
 import { useFocus } from '@/context/focus-context';
-import { useTheme } from '@/hooks/use-theme';
-import { formatDurationText } from '@/i18n/translations';
+import { useResolvedColorScheme, useTheme } from '@/hooks/use-theme';
+import { formatCompactDurationText } from '@/i18n/translations';
 import {
   findSlotAtTime,
   formatClockTime,
@@ -28,10 +38,21 @@ import {
 } from '@/utils/schedule-calculator';
 
 const INDIVIDUAL_PRESETS = [5, 10, 15, 25, 30, 45, 60];
+const INDIVIDUAL_CHIP_KEY = '__individual__';
+
+function triggerTapHaptic() {
+  if (Platform.OS !== 'web') {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
+  }
+}
 
 export default function TodayScreen() {
   const safeInsets = useSafeAreaInsets();
   const theme = useTheme();
+  const scheme = useResolvedColorScheme();
+  const cardStyle = getCardStyle(scheme);
+  const { authState, syncStatus, needsReconnect } = useAuthSync();
+
   const {
     ready,
     nowMs,
@@ -52,6 +73,7 @@ export default function TodayScreen() {
     completedCyclesToday,
     nextAlarmAt,
     activeAlarm,
+    openSettingsModal,
     setTimerMode,
     setIndividualDuration,
     startIndividualTimer,
@@ -72,10 +94,52 @@ export default function TodayScreen() {
   const [durationDraft, setDurationDraft] = useState<string | null>(null);
   const durationText = durationDraft ?? String(individualTimer.durationMinutes);
 
+  const mainScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const profileScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const chipsViewportWidthRef = useRef(0);
+  const chipsContentWidthRef = useRef(0);
+  const chipLayoutsRef = useRef<Record<string, { x: number; width: number }>>({});
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!ready) return;
+      const frameId = requestAnimationFrame(() => {
+        profileScrollRef.current?.scrollTo({ x: 0, animated: true });
+      });
+      return () => cancelAnimationFrame(frameId);
+    }, [ready])
+  );
+
+  const recordChipLayout = (key: string, event: LayoutChangeEvent) => {
+    const { x, width } = event.nativeEvent.layout;
+    chipLayoutsRef.current[key] = { x, width };
+  };
+
+  const scrollToSelectedProfile = () => {
+    triggerTapHaptic();
+    mainScrollRef.current?.scrollTo({ y: 0, animated: true });
+
+    const selectedKey = timerMode === 'individual' ? INDIVIDUAL_CHIP_KEY : activeProfile.id;
+    const layout = chipLayoutsRef.current[selectedKey];
+    if (!layout || !profileScrollRef.current) return;
+
+    const viewportWidth = chipsViewportWidthRef.current;
+    const contentWidth = chipsContentWidthRef.current;
+    if (viewportWidth <= 0) {
+      profileScrollRef.current.scrollTo({ x: Math.max(0, layout.x - 16), animated: true });
+      return;
+    }
+
+    const idealX = layout.x - (viewportWidth - layout.width) / 2;
+    const maxScrollX = Math.max(0, contentWidth - viewportWidth);
+    const targetX = Math.max(0, Math.min(idealX, maxScrollX));
+    profileScrollRef.current.scrollTo({ x: targetX, animated: true });
+  };
+
   if (!ready) {
     return (
       <ThemedView style={styles.loadingWrap}>
-        <ActivityIndicator size="large" color="#2563EB" />
+        <ActivityIndicator size="large" color={theme.primary} />
       </ThemedView>
     );
   }
@@ -98,6 +162,7 @@ export default function TodayScreen() {
       Alert.alert(t.appName, t.today.individualTimer.invalidDuration);
       return;
     }
+    triggerTapHaptic();
     setDurationDraft(null);
     void startIndividualTimer(parsed);
   };
@@ -152,74 +217,157 @@ export default function TodayScreen() {
         ? nowMs + remainingMs
         : nowMs + previewMinutes * 60_000;
 
+  const isGoogle = authState.mode === 'google' && authState.user !== null;
+  const hasAuthIssue = needsReconnect || syncStatus === 'error';
+  const syncBadgeLabel = !isGoogle
+    ? t.auth.guestBadge
+    : hasAuthIssue
+      ? t.auth.syncStatusError
+      : syncStatus === 'offline'
+        ? t.auth.syncStatusOffline.split('·')[0].trim()
+        : syncStatus === 'syncing'
+          ? t.auth.syncingBadge
+          : t.auth.syncedBadge;
+  const syncBadgeBg = !isGoogle
+    ? theme.surfaceElevated
+    : hasAuthIssue
+      ? theme.dangerSoft
+      : syncStatus === 'offline'
+        ? theme.warningSoft
+        : theme.successSoft;
+  const syncBadgeTextColor = !isGoogle
+    ? theme.textSecondary
+    : hasAuthIssue
+      ? theme.danger
+      : syncStatus === 'offline'
+        ? theme.warning
+        : theme.success;
+
   return (
     <ThemedView style={styles.root}>
       <ScrollView
+        ref={mainScrollRef}
         contentContainerStyle={[
           styles.scrollContent,
           { paddingTop: topPadding, paddingBottom: bottomPadding },
         ]}
         showsVerticalScrollIndicator={false}>
         <View style={styles.inner}>
-          {/* Header & Profile Switcher */}
-          <View style={styles.headerRow}>
-            <View style={styles.headerTextWrap}>
-              <ThemedText type="subtitle">{t.appName}</ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                {timerMode === 'individual'
-                  ? t.today.individualTimer.headerSubtitle
-                  : `${t.today.timeRange}: ${formatMinuteOfDay(activeProfile.startMinuteOfDay)} – ${formatMinuteOfDay(activeProfile.endMinuteOfDay)}`}
+          {/* Header & Sync/Settings */}
+          <View style={styles.headerBlock}>
+            <View style={styles.headerRow}>
+              <ThemedText
+                type="subtitle"
+                style={styles.appTitle}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.82}>
+                {t.appName}
               </ThemedText>
+              <View style={styles.headerActions}>
+                <Pressable
+                  onPress={openSettingsModal}
+                  style={({ pressed }) => [
+                    styles.syncPill,
+                    { backgroundColor: syncBadgeBg, borderColor: theme.border },
+                    pressed && styles.pressed,
+                  ]}>
+                  <SymbolView
+                    name={
+                      isGoogle
+                        ? { ios: 'icloud.fill', android: 'cloud_done', web: 'cloud_done' }
+                        : { ios: 'person.fill', android: 'person', web: 'person' }
+                    }
+                    size={13}
+                    tintColor={syncBadgeTextColor}
+                  />
+                  <ThemedText
+                    style={[styles.syncPillText, { color: syncBadgeTextColor }]}
+                    numberOfLines={1}>
+                    {syncBadgeLabel}
+                  </ThemedText>
+                </Pressable>
+                <SettingsButton />
+              </View>
             </View>
-            <View style={styles.headerActions}>
-              <Pressable
-                style={[styles.smallChipBtn, { backgroundColor: theme.backgroundElement }]}
-                onPress={() => router.push('/schedule')}>
-                <ThemedText type="smallBold">{t.today.actions.goToSchedule}</ThemedText>
-              </Pressable>
-              <SettingsButton />
-            </View>
+            <ThemedText
+              type="small"
+              themeColor="textSecondary"
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.85}>
+              {timerMode === 'individual'
+                ? t.today.individualTimer.headerSubtitle
+                : `${t.today.timeRange}: ${formatMinuteOfDay(activeProfile.startMinuteOfDay)} – ${formatMinuteOfDay(activeProfile.endMinuteOfDay)}`}
+            </ThemedText>
           </View>
 
+          {/* Mode & Profile Switcher */}
           <ScrollView
+            ref={profileScrollRef}
             horizontal
             showsHorizontalScrollIndicator={false}
+            onLayout={(e) => {
+              chipsViewportWidthRef.current = e.nativeEvent.layout.width;
+            }}
+            onContentSizeChange={(w) => {
+              chipsContentWidthRef.current = w;
+            }}
             contentContainerStyle={styles.profileChipsRow}>
             <Pressable
-              onPress={() => void setTimerMode('individual')}
+              onLayout={(e) => recordChipLayout(INDIVIDUAL_CHIP_KEY, e)}
+              onPress={() => {
+                triggerTapHaptic();
+                void setTimerMode('individual');
+              }}
               style={[
                 styles.profileChip,
                 {
                   backgroundColor:
-                    timerMode === 'individual' ? '#2563EB' : theme.backgroundElement,
+                    timerMode === 'individual' ? theme.primary : theme.surface,
+                  borderColor:
+                    timerMode === 'individual' ? theme.primary : theme.border,
                 },
               ]}>
+              <SymbolView
+                name={{ ios: 'timer', android: 'timer', web: 'timer' }}
+                size={14}
+                tintColor={timerMode === 'individual' ? '#FFFFFF' : theme.primary}
+              />
               <ThemedText
                 style={[
                   styles.profileChipText,
                   { color: timerMode === 'individual' ? '#FFFFFF' : theme.text },
-                ]}>
-                ⏱ {t.today.individualTimer.chipLabel}
+                ]}
+                numberOfLines={1}>
+                {t.today.individualTimer.chipLabel}
               </ThemedText>
             </Pressable>
+
             {profiles.map((profile) => {
               const selected = timerMode === 'profile' && profile.id === activeProfile.id;
               return (
                 <Pressable
                   key={profile.id}
-                  onPress={() => void setActiveProfileId(profile.id)}
+                  onLayout={(e) => recordChipLayout(profile.id, e)}
+                  onPress={() => {
+                    triggerTapHaptic();
+                    void setActiveProfileId(profile.id);
+                  }}
                   style={[
                     styles.profileChip,
                     {
-                      backgroundColor: selected ? '#2563EB' : theme.backgroundElement,
+                      backgroundColor: selected ? theme.primary : theme.surface,
+                      borderColor: selected ? theme.primary : theme.border,
                     },
                   ]}>
                   <ThemedText
                     style={[
                       styles.profileChipText,
                       { color: selected ? '#FFFFFF' : theme.text },
-                    ]}>
-                    {profile.name} ({profile.focusMinutes}/{profile.restMinutes}m)
+                    ]}
+                    numberOfLines={1}>
+                    {profile.name} · {profile.focusMinutes}/{profile.restMinutes}m
                   </ThemedText>
                 </Pressable>
               );
@@ -233,34 +381,81 @@ export default function TodayScreen() {
             phase={phase}
             phaseLabel={phaseLabel}
             subtitleLabel={subtitleLabel}
+            selectedProfileLabel={
+              timerMode === 'individual' ? t.today.individualTimer.chipLabel : activeProfile.name
+            }
+            isIndividualMode={timerMode === 'individual'}
+            onPressProfile={scrollToSelectedProfile}
           />
 
-          {/* Summary Stat Cards */}
+          {/* Bento Summary Stat Cards */}
           <View style={styles.statsRow}>
-            <View style={[styles.statCard, { backgroundColor: theme.backgroundElement }]}>
-              <ThemedText type="small" themeColor="textSecondary">
+            <View style={[styles.statCard, cardStyle]}>
+              <View style={[styles.statIconWrap, { backgroundColor: theme.primarySoft }]}>
+                <SymbolView
+                  name={{ ios: 'clock.fill', android: 'schedule', web: 'schedule' }}
+                  size={16}
+                  tintColor={theme.primary}
+                />
+              </View>
+              <ThemedText
+                type="small"
+                themeColor="textSecondary"
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}>
                 {t.today.todayTotalFocus}
               </ThemedText>
-              <ThemedText type="subtitle" style={styles.statValue}>
-                {formatDurationText(todayFocusMinutes, settings.language)}
+              <ThemedText
+                type="subtitle"
+                style={[styles.statValue, { color: theme.primary }]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.75}>
+                {formatCompactDurationText(todayFocusMinutes, settings.language)}
               </ThemedText>
             </View>
 
-            <View style={[styles.statCard, { backgroundColor: theme.backgroundElement }]}>
-              <ThemedText type="small" themeColor="textSecondary">
+            <View style={[styles.statCard, cardStyle]}>
+              <View style={[styles.statIconWrap, { backgroundColor: theme.coralSoft }]}>
+                <SymbolView
+                  name={{
+                    ios: 'flame.fill',
+                    android: 'local_fire_department',
+                    web: 'local_fire_department',
+                  }}
+                  size={16}
+                  tintColor={theme.coral}
+                />
+              </View>
+              <ThemedText
+                type="small"
+                themeColor="textSecondary"
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}>
                 {t.today.cyclesCompleted}
               </ThemedText>
-              <ThemedText type="subtitle" style={styles.statValue}>
+              <ThemedText
+                type="subtitle"
+                style={[styles.statValue, { color: theme.coral }]}
+                numberOfLines={1}>
                 {completedCyclesToday}
               </ThemedText>
             </View>
           </View>
 
-          {/* Individual Timer Duration Setup (no profile needed, no rest option) */}
+          {/* Individual Timer Duration Setup */}
           {timerMode === 'individual' &&
             (phase === 'inactive' || phase === 'completed_range') && (
-              <View style={[styles.quickCard, { backgroundColor: theme.backgroundElement }]}>
-                <ThemedText type="smallBold">{t.today.individualTimer.durationTitle}</ThemedText>
+              <View style={[styles.quickCard, cardStyle]}>
+                <ThemedText
+                  type="smallBold"
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.85}>
+                  {t.today.individualTimer.durationTitle}
+                </ThemedText>
                 <View style={styles.presetsRow}>
                   {INDIVIDUAL_PRESETS.map((mins) => {
                     const selected = durationText === String(mins);
@@ -274,14 +469,15 @@ export default function TodayScreen() {
                         style={[
                           styles.presetChip,
                           {
-                            backgroundColor: selected ? '#2563EB' : theme.backgroundSelected,
+                            backgroundColor: selected ? theme.primary : theme.surfaceElevated,
                           },
                         ]}>
                         <ThemedText
                           style={[
                             styles.presetChipText,
                             { color: selected ? '#FFFFFF' : theme.text },
-                          ]}>
+                          ]}
+                          numberOfLines={1}>
                           {mins} {t.schedule.minutesUnit}
                         </ThemedText>
                       </Pressable>
@@ -296,7 +492,11 @@ export default function TodayScreen() {
                     placeholderTextColor={theme.textSecondary}
                     style={[
                       styles.durationInput,
-                      { color: theme.text, backgroundColor: theme.background },
+                      {
+                        color: theme.text,
+                        backgroundColor: theme.surfaceElevated,
+                        borderColor: theme.border,
+                      },
                     ]}
                   />
                 </View>
@@ -312,25 +512,57 @@ export default function TodayScreen() {
               {(phase === 'inactive' || phase === 'completed_range') && (
                 <>
                   <Pressable
-                    style={[styles.primaryBtn, { backgroundColor: '#2563EB' }]}
+                    style={({ pressed }) => [
+                      styles.primaryBtn,
+                      { backgroundColor: theme.primary },
+                      pressed && styles.pressed,
+                    ]}
                     onPress={handleStartIndividual}>
-                    <ThemedText style={styles.primaryBtnText}>
+                    <SymbolView
+                      name={{ ios: 'play.fill', android: 'play_arrow', web: 'play_arrow' }}
+                      size={18}
+                      tintColor="#FFFFFF"
+                    />
+                    <ThemedText
+                      style={styles.primaryBtnText}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.82}>
                       {t.today.individualTimer.startButton}
                     </ThemedText>
                   </Pressable>
                   <View style={styles.controlRow}>
                     <Pressable
-                      style={[styles.secondaryBtn, { backgroundColor: theme.backgroundElement }]}
+                      style={({ pressed }) => [
+                        styles.secondaryBtn,
+                        cardStyle,
+                        pressed && styles.pressed,
+                      ]}
                       onPress={() => void testAlarm()}>
-                      <ThemedText style={styles.secondaryBtnText}>
+                      <ThemedText
+                        style={styles.secondaryBtnText}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.78}>
                         {t.today.actions.testAlarm}
                       </ThemedText>
                     </Pressable>
                     {(todayFocusMinutes > 0 || completedCyclesToday > 0) && (
                       <Pressable
-                        style={[styles.secondaryBtn, { backgroundColor: theme.backgroundElement }]}
-                        onPress={() => void resetDay()}>
-                        <ThemedText style={styles.secondaryBtnText}>
+                        style={({ pressed }) => [
+                          styles.secondaryBtn,
+                          cardStyle,
+                          pressed && styles.pressed,
+                        ]}
+                        onPress={() => {
+                          triggerTapHaptic();
+                          void resetDay();
+                        }}>
+                        <ThemedText
+                          style={styles.secondaryBtnText}
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                          minimumFontScale={0.78}>
                           {t.today.actions.resetDay}
                         </ThemedText>
                       </Pressable>
@@ -342,9 +574,25 @@ export default function TodayScreen() {
               {phase === 'focusing' && (
                 <View style={styles.controlRow}>
                   <Pressable
-                    style={[styles.primaryBtn, { backgroundColor: '#D97706' }]}
-                    onPress={() => void pauseTimer()}>
-                    <ThemedText style={styles.primaryBtnText}>
+                    style={({ pressed }) => [
+                      styles.primaryBtn,
+                      { backgroundColor: theme.warning },
+                      pressed && styles.pressed,
+                    ]}
+                    onPress={() => {
+                      triggerTapHaptic();
+                      void pauseTimer();
+                    }}>
+                    <SymbolView
+                      name={{ ios: 'pause.fill', android: 'pause', web: 'pause' }}
+                      size={17}
+                      tintColor="#FFFFFF"
+                    />
+                    <ThemedText
+                      style={styles.primaryBtnText}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.82}>
                       {t.today.actions.pause}
                     </ThemedText>
                   </Pressable>
@@ -354,16 +602,43 @@ export default function TodayScreen() {
               {phase === 'paused' && (
                 <View style={styles.controlRow}>
                   <Pressable
-                    style={[styles.primaryBtn, { backgroundColor: '#2563EB' }]}
-                    onPress={() => void resumeTimer()}>
-                    <ThemedText style={styles.primaryBtnText}>
+                    style={({ pressed }) => [
+                      styles.primaryBtn,
+                      { backgroundColor: theme.primary },
+                      pressed && styles.pressed,
+                    ]}
+                    onPress={() => {
+                      triggerTapHaptic();
+                      void resumeTimer();
+                    }}>
+                    <SymbolView
+                      name={{ ios: 'play.fill', android: 'play_arrow', web: 'play_arrow' }}
+                      size={17}
+                      tintColor="#FFFFFF"
+                    />
+                    <ThemedText
+                      style={styles.primaryBtnText}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.82}>
                       {t.today.actions.resume}
                     </ThemedText>
                   </Pressable>
                   <Pressable
-                    style={[styles.secondaryBtn, { backgroundColor: '#DC262622' }]}
-                    onPress={() => void stopFocus()}>
-                    <ThemedText style={[styles.secondaryBtnText, { color: '#DC2626' }]}>
+                    style={({ pressed }) => [
+                      styles.secondaryBtn,
+                      { backgroundColor: theme.dangerSoft },
+                      pressed && styles.pressed,
+                    ]}
+                    onPress={() => {
+                      triggerTapHaptic();
+                      void stopFocus();
+                    }}>
+                    <ThemedText
+                      style={[styles.secondaryBtnText, { color: theme.danger }]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.78}>
                       {t.today.individualTimer.stopButton}
                     </ThemedText>
                   </Pressable>
@@ -374,24 +649,54 @@ export default function TodayScreen() {
                 <View style={styles.controlRow}>
                   {phase !== 'paused' && (
                     <Pressable
-                      style={[styles.secondaryBtn, { backgroundColor: '#DC262622' }]}
-                      onPress={() => void stopFocus()}>
-                      <ThemedText style={[styles.secondaryBtnText, { color: '#DC2626' }]}>
+                      style={({ pressed }) => [
+                        styles.secondaryBtn,
+                        { backgroundColor: theme.dangerSoft },
+                        pressed && styles.pressed,
+                      ]}
+                      onPress={() => {
+                        triggerTapHaptic();
+                        void stopFocus();
+                      }}>
+                      <ThemedText
+                        style={[styles.secondaryBtnText, { color: theme.danger }]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.78}>
                         {t.today.individualTimer.stopButton}
                       </ThemedText>
                     </Pressable>
                   )}
                   <Pressable
-                    style={[styles.secondaryBtn, { backgroundColor: theme.backgroundElement }]}
+                    style={({ pressed }) => [
+                      styles.secondaryBtn,
+                      cardStyle,
+                      pressed && styles.pressed,
+                    ]}
                     onPress={() => void testAlarm()}>
-                    <ThemedText style={styles.secondaryBtnText}>
+                    <ThemedText
+                      style={styles.secondaryBtnText}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.78}>
                       {t.today.actions.testAlarm}
                     </ThemedText>
                   </Pressable>
                   <Pressable
-                    style={[styles.secondaryBtn, { backgroundColor: theme.backgroundElement }]}
-                    onPress={() => void resetDay()}>
-                    <ThemedText style={styles.secondaryBtnText}>
+                    style={({ pressed }) => [
+                      phase !== 'paused' ? styles.compactBtn : styles.secondaryBtn,
+                      cardStyle,
+                      pressed && styles.pressed,
+                    ]}
+                    onPress={() => {
+                      triggerTapHaptic();
+                      void resetDay();
+                    }}>
+                    <ThemedText
+                      style={styles.secondaryBtnText}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.78}>
                       {t.today.actions.resetDay}
                     </ThemedText>
                   </Pressable>
@@ -403,32 +708,75 @@ export default function TodayScreen() {
               {phase === 'inactive' && (
                 <>
                   <Pressable
-                    style={[styles.primaryBtn, { backgroundColor: '#2563EB' }]}
-                    onPress={() => void startFocus()}>
-                    <ThemedText style={styles.primaryBtnText}>
+                    style={({ pressed }) => [
+                      styles.primaryBtn,
+                      { backgroundColor: theme.primary },
+                      pressed && styles.pressed,
+                    ]}
+                    onPress={() => {
+                      triggerTapHaptic();
+                      void startFocus();
+                    }}>
+                    <SymbolView
+                      name={{ ios: 'play.fill', android: 'play_arrow', web: 'play_arrow' }}
+                      size={18}
+                      tintColor="#FFFFFF"
+                    />
+                    <ThemedText
+                      style={styles.primaryBtnText}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.82}>
                       {t.today.actions.startFocus}
                     </ThemedText>
                   </Pressable>
                   <View style={styles.controlRow}>
                     <Pressable
-                      style={[styles.secondaryBtn, { backgroundColor: theme.backgroundElement }]}
+                      style={({ pressed }) => [
+                        styles.secondaryBtn,
+                        cardStyle,
+                        pressed && styles.pressed,
+                      ]}
                       onPress={() => router.push('/schedule')}>
-                      <ThemedText style={styles.secondaryBtnText}>
+                      <ThemedText
+                        style={[styles.secondaryBtnText, { color: theme.primary }]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.78}>
                         {t.today.actions.createCustom}
                       </ThemedText>
                     </Pressable>
                     <Pressable
-                      style={[styles.secondaryBtn, { backgroundColor: theme.backgroundElement }]}
+                      style={({ pressed }) => [
+                        styles.secondaryBtn,
+                        cardStyle,
+                        pressed && styles.pressed,
+                      ]}
                       onPress={() => void testAlarm()}>
-                      <ThemedText style={styles.secondaryBtnText}>
+                      <ThemedText
+                        style={styles.secondaryBtnText}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.78}>
                         {t.today.actions.testAlarm}
                       </ThemedText>
                     </Pressable>
                     {(todayFocusMinutes > 0 || completedCyclesToday > 0) && (
                       <Pressable
-                        style={[styles.secondaryBtn, { backgroundColor: theme.backgroundElement }]}
-                        onPress={() => void resetDay()}>
-                        <ThemedText style={styles.secondaryBtnText}>
+                        style={({ pressed }) => [
+                          styles.compactBtn,
+                          cardStyle,
+                          pressed && styles.pressed,
+                        ]}
+                        onPress={() => {
+                          triggerTapHaptic();
+                          void resetDay();
+                        }}>
+                        <ThemedText
+                          style={styles.secondaryBtnText}
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                          minimumFontScale={0.78}>
                           {t.today.actions.resetDay}
                         </ThemedText>
                       </Pressable>
@@ -440,16 +788,35 @@ export default function TodayScreen() {
               {phase === 'outside_range' && (
                 <View style={styles.controlRow}>
                   <Pressable
-                    style={[styles.secondaryBtn, { backgroundColor: '#DC262622' }]}
-                    onPress={() => void stopFocus()}>
-                    <ThemedText style={[styles.secondaryBtnText, { color: '#DC2626' }]}>
+                    style={({ pressed }) => [
+                      styles.secondaryBtn,
+                      { backgroundColor: theme.dangerSoft },
+                      pressed && styles.pressed,
+                    ]}
+                    onPress={() => {
+                      triggerTapHaptic();
+                      void stopFocus();
+                    }}>
+                    <ThemedText
+                      style={[styles.secondaryBtnText, { color: theme.danger }]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.78}>
                       {t.today.actions.stopFocus}
                     </ThemedText>
                   </Pressable>
                   <Pressable
-                    style={[styles.secondaryBtn, { backgroundColor: theme.backgroundElement }]}
+                    style={({ pressed }) => [
+                      styles.secondaryBtn,
+                      cardStyle,
+                      pressed && styles.pressed,
+                    ]}
                     onPress={() => void testAlarm()}>
-                    <ThemedText style={styles.secondaryBtnText}>
+                    <ThemedText
+                      style={styles.secondaryBtnText}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.78}>
                       {t.today.actions.testAlarm}
                     </ThemedText>
                   </Pressable>
@@ -459,17 +826,44 @@ export default function TodayScreen() {
               {(phase === 'focusing' || phase === 'resting') && (
                 <View style={styles.controlRow}>
                   <Pressable
-                    style={[styles.primaryBtn, { backgroundColor: '#D97706' }]}
-                    onPress={() => void pauseTimer()}>
-                    <ThemedText style={styles.primaryBtnText}>
+                    style={({ pressed }) => [
+                      styles.primaryBtn,
+                      { backgroundColor: theme.warning },
+                      pressed && styles.pressed,
+                    ]}
+                    onPress={() => {
+                      triggerTapHaptic();
+                      void pauseTimer();
+                    }}>
+                    <SymbolView
+                      name={{ ios: 'pause.fill', android: 'pause', web: 'pause' }}
+                      size={17}
+                      tintColor="#FFFFFF"
+                    />
+                    <ThemedText
+                      style={styles.primaryBtnText}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.82}>
                       {t.today.actions.pause}
                     </ThemedText>
                   </Pressable>
                   {phase === 'resting' && (
                     <Pressable
-                      style={[styles.secondaryBtn, { backgroundColor: theme.backgroundElement }]}
-                      onPress={() => void skipRest()}>
-                      <ThemedText style={styles.secondaryBtnText}>
+                      style={({ pressed }) => [
+                        styles.secondaryBtn,
+                        cardStyle,
+                        pressed && styles.pressed,
+                      ]}
+                      onPress={() => {
+                        triggerTapHaptic();
+                        void skipRest();
+                      }}>
+                      <ThemedText
+                        style={styles.secondaryBtnText}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.78}>
                         {t.today.actions.skipRest}
                       </ThemedText>
                     </Pressable>
@@ -480,16 +874,43 @@ export default function TodayScreen() {
               {phase === 'paused' && (
                 <View style={styles.controlRow}>
                   <Pressable
-                    style={[styles.primaryBtn, { backgroundColor: '#2563EB' }]}
-                    onPress={() => void resumeTimer()}>
-                    <ThemedText style={styles.primaryBtnText}>
+                    style={({ pressed }) => [
+                      styles.primaryBtn,
+                      { backgroundColor: theme.primary },
+                      pressed && styles.pressed,
+                    ]}
+                    onPress={() => {
+                      triggerTapHaptic();
+                      void resumeTimer();
+                    }}>
+                    <SymbolView
+                      name={{ ios: 'play.fill', android: 'play_arrow', web: 'play_arrow' }}
+                      size={17}
+                      tintColor="#FFFFFF"
+                    />
+                    <ThemedText
+                      style={styles.primaryBtnText}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.82}>
                       {t.today.actions.resume}
                     </ThemedText>
                   </Pressable>
                   <Pressable
-                    style={[styles.secondaryBtn, { backgroundColor: '#DC262622' }]}
-                    onPress={() => void stopFocus()}>
-                    <ThemedText style={[styles.secondaryBtnText, { color: '#DC2626' }]}>
+                    style={({ pressed }) => [
+                      styles.secondaryBtn,
+                      { backgroundColor: theme.dangerSoft },
+                      pressed && styles.pressed,
+                    ]}
+                    onPress={() => {
+                      triggerTapHaptic();
+                      void stopFocus();
+                    }}>
+                    <ThemedText
+                      style={[styles.secondaryBtnText, { color: theme.danger }]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.78}>
                       {t.today.actions.stopFocus}
                     </ThemedText>
                   </Pressable>
@@ -500,26 +921,59 @@ export default function TodayScreen() {
                 <View style={styles.controlColumn}>
                   {activeProfile.restMinutes > 0 && (
                     <Pressable
-                      style={[styles.primaryBtn, { backgroundColor: '#059669' }]}
-                      onPress={() => void startRestFromAck()}>
-                      <ThemedText style={styles.primaryBtnText}>
+                      style={({ pressed }) => [
+                        styles.primaryBtn,
+                        { backgroundColor: theme.success },
+                        pressed && styles.pressed,
+                      ]}
+                      onPress={() => {
+                        triggerTapHaptic();
+                        void startRestFromAck();
+                      }}>
+                      <ThemedText
+                        style={styles.primaryBtnText}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.82}>
                         {t.today.actions.startRest}
                       </ThemedText>
                     </Pressable>
                   )}
                   <View style={styles.controlRow}>
                     <Pressable
-                      style={[styles.secondaryBtn, { backgroundColor: theme.backgroundElement }]}
-                      onPress={() => void snooze5Min()}>
-                      <ThemedText style={styles.secondaryBtnText}>
+                      style={({ pressed }) => [
+                        styles.secondaryBtn,
+                        cardStyle,
+                        pressed && styles.pressed,
+                      ]}
+                      onPress={() => {
+                        triggerTapHaptic();
+                        void snooze5Min();
+                      }}>
+                      <ThemedText
+                        style={styles.secondaryBtnText}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.78}>
                         {t.today.actions.snooze5}
                       </ThemedText>
                     </Pressable>
                     {activeProfile.restMinutes > 0 && (
                       <Pressable
-                        style={[styles.secondaryBtn, { backgroundColor: theme.backgroundElement }]}
-                        onPress={() => void skipRest()}>
-                        <ThemedText style={styles.secondaryBtnText}>
+                        style={({ pressed }) => [
+                          styles.secondaryBtn,
+                          cardStyle,
+                          pressed && styles.pressed,
+                        ]}
+                        onPress={() => {
+                          triggerTapHaptic();
+                          void skipRest();
+                        }}>
+                        <ThemedText
+                          style={styles.secondaryBtnText}
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                          minimumFontScale={0.78}>
                           {t.today.actions.skipRest}
                         </ThemedText>
                       </Pressable>
@@ -530,9 +984,20 @@ export default function TodayScreen() {
 
               {phase === 'awaiting_focus_ack' && (
                 <Pressable
-                  style={[styles.primaryBtn, { backgroundColor: '#2563EB' }]}
-                  onPress={() => void startFocusFromAck()}>
-                  <ThemedText style={styles.primaryBtnText}>
+                  style={({ pressed }) => [
+                    styles.primaryBtn,
+                    { backgroundColor: theme.primary },
+                    pressed && styles.pressed,
+                  ]}
+                  onPress={() => {
+                    triggerTapHaptic();
+                    void startFocusFromAck();
+                  }}>
+                  <ThemedText
+                    style={styles.primaryBtnText}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.82}>
                     {t.today.actions.startFocus}
                   </ThemedText>
                 </Pressable>
@@ -542,24 +1007,56 @@ export default function TodayScreen() {
                 <View style={styles.controlRow}>
                   {phase !== 'paused' && phase !== 'completed_range' && (
                     <Pressable
-                      style={[styles.secondaryBtn, { backgroundColor: '#DC262622' }]}
-                      onPress={() => void stopFocus()}>
-                      <ThemedText style={[styles.secondaryBtnText, { color: '#DC2626' }]}>
+                      style={({ pressed }) => [
+                        styles.secondaryBtn,
+                        { backgroundColor: theme.dangerSoft },
+                        pressed && styles.pressed,
+                      ]}
+                      onPress={() => {
+                        triggerTapHaptic();
+                        void stopFocus();
+                      }}>
+                      <ThemedText
+                        style={[styles.secondaryBtnText, { color: theme.danger }]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.78}>
                         {t.today.actions.stopFocus}
                       </ThemedText>
                     </Pressable>
                   )}
                   <Pressable
-                    style={[styles.secondaryBtn, { backgroundColor: theme.backgroundElement }]}
+                    style={({ pressed }) => [
+                      styles.secondaryBtn,
+                      cardStyle,
+                      pressed && styles.pressed,
+                    ]}
                     onPress={() => void testAlarm()}>
-                    <ThemedText style={styles.secondaryBtnText}>
+                    <ThemedText
+                      style={styles.secondaryBtnText}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.78}>
                       {t.today.actions.testAlarm}
                     </ThemedText>
                   </Pressable>
                   <Pressable
-                    style={[styles.secondaryBtn, { backgroundColor: theme.backgroundElement }]}
-                    onPress={() => void resetDay()}>
-                    <ThemedText style={styles.secondaryBtnText}>
+                    style={({ pressed }) => [
+                      phase !== 'paused' && phase !== 'completed_range'
+                        ? styles.compactBtn
+                        : styles.secondaryBtn,
+                      cardStyle,
+                      pressed && styles.pressed,
+                    ]}
+                    onPress={() => {
+                      triggerTapHaptic();
+                      void resetDay();
+                    }}>
+                    <ThemedText
+                      style={styles.secondaryBtnText}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.78}>
                       {t.today.actions.resetDay}
                     </ThemedText>
                   </Pressable>
@@ -575,25 +1072,42 @@ export default function TodayScreen() {
               <View
                 style={[
                   styles.slotRow,
+                  cardStyle,
                   {
-                    backgroundColor: theme.backgroundElement,
+                    backgroundColor:
+                      phase === 'focusing' || phase === 'paused'
+                        ? theme.primarySoft
+                        : theme.surface,
                     borderColor:
-                      phase === 'focusing' || phase === 'paused' ? '#2563EB' : 'transparent',
-                    borderWidth: phase === 'focusing' || phase === 'paused' ? 2 : 0,
+                      phase === 'focusing' || phase === 'paused' ? theme.primary : theme.border,
+                    borderWidth: phase === 'focusing' || phase === 'paused' ? 2 : 1,
                   },
                 ]}>
-                <View style={[styles.slotDot, { backgroundColor: '#2563EB' }]} />
+                <View style={[styles.slotDot, { backgroundColor: theme.primary }]} />
                 <View style={styles.slotInfo}>
-                  <ThemedText type="smallBold">
+                  <ThemedText
+                    type="smallBold"
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.85}>
                     {t.today.focusLabel} ({previewMinutes} {t.schedule.minutesUnit})
                   </ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">
+                  <ThemedText
+                    type="small"
+                    themeColor="textSecondary"
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.85}>
                     {formatClockTime(previewStartAt)} – {formatClockTime(previewEndAt)}
                   </ThemedText>
                 </View>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {formatDurationText(previewMinutes, settings.language)}
-                </ThemedText>
+                <View style={[styles.slotDurationBadge, { backgroundColor: theme.primarySoft }]}>
+                  <ThemedText
+                    style={[styles.slotDurationText, { color: theme.primary }]}
+                    numberOfLines={1}>
+                    {formatCompactDurationText(previewMinutes, settings.language)}
+                  </ThemedText>
+                </View>
               </View>
             </View>
           ) : (
@@ -606,33 +1120,74 @@ export default function TodayScreen() {
                     phase !== 'outside_range' &&
                     phase !== 'inactive' &&
                     phase !== 'completed_range';
+                  const isDone =
+                    phase === 'completed_range' ||
+                    (currentSlot !== null &&
+                      phase !== 'inactive' &&
+                      phase !== 'outside_range' &&
+                      slot.index < currentSlot.index);
                   const isFocus = slot.type === 'focus';
-                  const accent = isFocus ? '#2563EB' : '#059669';
+                  const accent = isFocus ? theme.primary : theme.success;
+                  const softBg = isFocus ? theme.primarySoft : theme.successSoft;
                   return (
                     <View
                       key={slot.index}
                       style={[
                         styles.slotRow,
+                        cardStyle,
                         {
-                          backgroundColor: theme.backgroundElement,
-                          borderColor: isCurrent ? accent : 'transparent',
-                          borderWidth: isCurrent ? 2 : 0,
+                          backgroundColor: isCurrent ? softBg : theme.surface,
+                          borderColor: isCurrent ? accent : theme.border,
+                          borderWidth: isCurrent ? 2 : 1,
+                          opacity: isDone ? 0.65 : 1,
                         },
                       ]}>
-                      <View style={[styles.slotDot, { backgroundColor: accent }]} />
+                      {isDone ? (
+                        <SymbolView
+                          name={{
+                            ios: 'checkmark.circle.fill',
+                            android: 'check_circle',
+                            web: 'check_circle',
+                          }}
+                          size={16}
+                          tintColor={accent}
+                        />
+                      ) : (
+                        <View style={[styles.slotDot, { backgroundColor: accent }]} />
+                      )}
                       <View style={styles.slotInfo}>
-                        <ThemedText type="smallBold">
+                        <ThemedText
+                          type="smallBold"
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                          minimumFontScale={0.85}>
                           {isFocus ? t.today.focusLabel : t.today.restLabel} ({slot.durationMinutes}{' '}
                           {t.schedule.minutesUnit})
                         </ThemedText>
-                        <ThemedText type="small" themeColor="textSecondary">
+                        <ThemedText
+                          type="small"
+                          themeColor="textSecondary"
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                          minimumFontScale={0.85}>
                           {formatClockTime(slot.startAt)} – {formatClockTime(slot.endAt)}
                         </ThemedText>
                       </View>
                       {isFocus && (
-                        <ThemedText type="small" themeColor="textSecondary">
-                          {formatDurationText(slot.cumulativeFocusMinutes, settings.language)}
-                        </ThemedText>
+                        <View
+                          style={[
+                            styles.slotDurationBadge,
+                            { backgroundColor: isCurrent ? theme.surface : theme.surfaceElevated },
+                          ]}>
+                          <ThemedText
+                            style={[styles.slotDurationText, { color: theme.textSecondary }]}
+                            numberOfLines={1}>
+                            {formatCompactDurationText(
+                              slot.cumulativeFocusMinutes,
+                              settings.language
+                            )}
+                          </ThemedText>
+                        </View>
                       )}
                     </View>
                   );
@@ -676,40 +1231,59 @@ const styles = StyleSheet.create({
     maxWidth: MaxContentWidth,
     gap: 16,
   },
+  headerBlock: {
+    gap: 3,
+  },
   headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
   },
-  headerTextWrap: {
+  appTitle: {
     flex: 1,
+    fontSize: 26,
+    lineHeight: 34,
+    fontWeight: '800',
   },
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 0,
     gap: 8,
   },
-  smallChipBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 12,
+  syncPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+  },
+  syncPillText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   profileChipsRow: {
     gap: 8,
     paddingVertical: 2,
   },
   profileChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 999,
+    paddingVertical: 9,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
   },
   profileChipText: {
     fontSize: 13,
     fontWeight: '600',
   },
   quickCard: {
-    borderRadius: 18,
+    borderRadius: Radius.lg,
     padding: 16,
     gap: 12,
   },
@@ -722,7 +1296,7 @@ const styles = StyleSheet.create({
   presetChip: {
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 999,
+    borderRadius: Radius.pill,
   },
   presetChipText: {
     fontSize: 13,
@@ -732,7 +1306,8 @@ const styles = StyleSheet.create({
     minWidth: 96,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: 12,
+    borderRadius: Radius.md,
+    borderWidth: 1,
     fontSize: 14,
     textAlign: 'center',
   },
@@ -742,13 +1317,22 @@ const styles = StyleSheet.create({
   },
   statCard: {
     flex: 1,
-    borderRadius: 16,
+    borderRadius: Radius.lg,
     padding: 16,
     gap: 6,
   },
+  statIconWrap: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
   statValue: {
-    fontSize: 22,
-    lineHeight: 28,
+    fontSize: 21,
+    lineHeight: 30,
+    fontWeight: '800',
   },
   controlsWrap: {
     gap: 10,
@@ -762,8 +1346,12 @@ const styles = StyleSheet.create({
   },
   primaryBtn: {
     flex: 1,
-    paddingVertical: 14,
-    borderRadius: 14,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 15,
+    paddingHorizontal: 14,
+    borderRadius: Radius.md,
     alignItems: 'center',
   },
   primaryBtnText: {
@@ -774,8 +1362,18 @@ const styles = StyleSheet.create({
   secondaryBtn: {
     flex: 1,
     paddingVertical: 12,
-    borderRadius: 14,
+    paddingHorizontal: 10,
+    borderRadius: Radius.md,
     alignItems: 'center',
+    justifyContent: 'center',
+  },
+  compactBtn: {
+    flexShrink: 0,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: Radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   secondaryBtnText: {
     fontSize: 14,
@@ -791,17 +1389,32 @@ const styles = StyleSheet.create({
   slotRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 12,
-    borderRadius: 14,
-    gap: 12,
+    padding: 13,
+    borderRadius: Radius.md,
+    gap: 10,
   },
   slotDot: {
     width: 10,
     height: 10,
     borderRadius: 5,
+    flexShrink: 0,
   },
   slotInfo: {
     flex: 1,
+    minWidth: 0,
     gap: 2,
+  },
+  slotDurationBadge: {
+    flexShrink: 0,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: Radius.pill,
+  },
+  slotDurationText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  pressed: {
+    opacity: 0.78,
   },
 });
