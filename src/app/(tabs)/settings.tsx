@@ -13,7 +13,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AccountSyncCard } from '@/components/account-sync-card';
 import { BackupRestoreCard } from '@/components/backup-restore-card';
-import { PermissionsCard } from '@/components/permissions-card';
+import { BatteryTipCard, PermissionsCard } from '@/components/permissions-card';
+import { PrivacySummaryCard } from '@/components/privacy-summary-card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import {
@@ -41,7 +42,7 @@ export default function SettingsScreen() {
   const theme = useTheme();
   const scheme = useResolvedColorScheme();
   const cardStyle = getCardStyle(scheme);
-  const { settings, t, updateSettings, refreshPermissions } = useFocus();
+  const { settings, t, updateSettings, refreshPermissions, openGuide } = useFocus();
 
   useFocusEffect(
     useCallback(() => {
@@ -71,6 +72,9 @@ export default function SettingsScreen() {
               {t.schedule.settingsTitle}
             </ThemedText>
           </View>
+
+          {/* 0. Unapproved Permissions Warning (Top of Settings when missing) */}
+          <PermissionsCard variant="settings" />
 
           {/* 1. Account & Cloud Sync */}
           <AccountSyncCard />
@@ -281,8 +285,45 @@ export default function SettingsScreen() {
           {/* 4. Data Backup & Restore */}
           <BackupRestoreCard />
 
-          {/* 5. Permissions & Device */}
-          <PermissionsCard />
+          {/* 5. App Guide & Welcome Tour */}
+          <Pressable
+            onPress={openGuide}
+            accessibilityRole="button"
+            accessibilityLabel={t.auth.guideOpenBtn}
+            style={({ pressed }) => [
+              styles.card,
+              cardStyle,
+              pressed && { opacity: 0.78 },
+            ]}>
+            <View style={styles.settingRow}>
+              <View style={[styles.sectionIcon, { backgroundColor: theme.primarySoft }]}>
+                <SymbolView
+                  name={{ ios: 'book.fill', android: 'menu_book', web: 'menu_book' }}
+                  size={16}
+                  tintColor={theme.primary}
+                />
+              </View>
+              <View style={styles.settingTextWrap}>
+                <ThemedText type="smallBold" numberOfLines={1}>
+                  {t.auth.guideOpenBtn}
+                </ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {t.auth.guideOpenDesc}
+                </ThemedText>
+              </View>
+              <SymbolView
+                name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+                size={16}
+                tintColor={theme.textSecondary}
+              />
+            </View>
+          </Pressable>
+
+          {/* 6. Privacy Policy Summary */}
+          <PrivacySummaryCard />
+
+          {/* 7. Battery Optimization Tip (Android) */}
+          <BatteryTipCard />
         </View>
       </ScrollView>
     </ThemedView>

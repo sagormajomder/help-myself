@@ -1,15 +1,18 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import React, { useMemo } from 'react';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
 import { AuthGateOverlay } from '@/components/auth-gate-screen';
 import { AuthSyncProvider } from '@/context/auth-sync-context';
 import { FocusProvider } from '@/context/focus-context';
 import { ThemePreferenceProvider, useThemePreference } from '@/context/theme-context';
 
 SplashScreen.preventAutoHideAsync();
+
+export const unstable_settings = {
+  anchor: '(tabs)',
+};
 
 function RootNavigatorShell() {
   const { colorScheme, theme } = useThemePreference();
@@ -35,7 +38,19 @@ function RootNavigatorShell() {
       <FocusProvider>
         <AuthSyncProvider>
           <AnimatedSplashOverlay />
-          <AppTabs />
+          <Stack>
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen
+              name="privacy"
+              options={{
+                headerShown: true,
+                title: 'Privacy Policy',
+                headerStyle: { backgroundColor: theme.surface },
+                headerTintColor: theme.text,
+                headerShadowVisible: false,
+              }}
+            />
+          </Stack>
           <AuthGateOverlay />
         </AuthSyncProvider>
       </FocusProvider>
@@ -43,7 +58,7 @@ function RootNavigatorShell() {
   );
 }
 
-export default function TabLayout() {
+export default function RootLayout() {
   return (
     <ThemePreferenceProvider>
       <RootNavigatorShell />

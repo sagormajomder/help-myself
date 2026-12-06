@@ -1,9 +1,9 @@
 import DateTimePicker, {
   type DateTimePickerEvent,
 } from '@react-native-community/datetimepicker';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Platform,
@@ -31,6 +31,7 @@ import { formatCompactDurationText } from '@/i18n/translations';
 import type { FocusProfile } from '@/types/focus';
 import { formatMinuteOfDay } from '@/utils/schedule-calculator';
 
+const DEFAULT_ACTIVE_DAYS = [0, 1, 2, 3, 4, 5, 6];
 const FOCUS_PRESETS = [25, 30, 45, 60, 90];
 const REST_PRESETS = [0, 5, 10, 15];
 
@@ -50,39 +51,79 @@ export default function ScheduleScreen() {
     t,
     profiles,
     activeProfile,
+    notificationsGranted,
+    refreshPermissions,
+    requestNotificationsWithSync,
     saveProfile,
-    setActiveProfileId,
     deleteProfile,
   } = useFocus();
 
-  const activeProfileSignature = `${activeProfile.id}:${activeProfile.updatedAt ?? 0}:${activeProfile.name}:${activeProfile.startMinuteOfDay}:${activeProfile.endMinuteOfDay}:${activeProfile.focusMinutes}:${activeProfile.restMinutes}:${activeProfile.activeDays.join(',')}`;
-  const [syncedSignature, setSyncedSignature] = useState(activeProfileSignature);
+  const [draftMode, setDraftMode] = useState<'existing' | 'new_unsaved'>('existing');
   const [editingId, setEditingId] = useState(activeProfile.id);
-  const [name, setName] = useState(activeProfile.name);
-  const [startMinute, setStartMinute] = useState(activeProfile.startMinuteOfDay);
-  const [endMinute, setEndMinute] = useState(activeProfile.endMinuteOfDay);
-  const [focusText, setFocusText] = useState(String(activeProfile.focusMinutes));
-  const [restText, setRestText] = useState(String(activeProfile.restMinutes));
-  const [activeDays, setActiveDays] = useState<number[]>(activeProfile.activeDays);
+  const [draftOverrides, setDraftOverrides] = useState<{
+    name?: string;
+    startMinute?: number;
+    endMinute?: number;
+    focusText?: string;
+    restText?: string;
+    activeDays?: number[];
+  }>({});
 
   const [pickerTarget, setPickerTarget] = useState<'start' | 'end' | null>(null);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
+  const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const populateFormFromProfile = (selected: FocusProfile) => {
-    const sig = `${selected.id}:${selected.updatedAt ?? 0}:${selected.name}:${selected.startMinuteOfDay}:${selected.endMinuteOfDay}:${selected.focusMinutes}:${selected.restMinutes}:${selected.activeDays.join(',')}`;
-    setSyncedSignature(sig);
+  useFocusEffect(
+    useCallback(() => {
+      void refreshPermissions();
+    }, [refreshPermissions])
+  );
+
+  useEffect(() => {
+    return () => {
+      if (feedbackTimerRef.current) {
+        clearTimeout(feedbackTimerRef.current);
+      }
+    };
+  }, []);
+
+  const savedMatch = useMemo(
+    () =>
+      draftMode === 'existing'
+        ? (profiles.find((p) => p.id === editingId) ?? activeProfile)
+        : undefined,
+    [activeProfile, draftMode, editingId, profiles]
+  );
+
+  const effectiveEditingId = draftMode === 'existing' && savedMatch ? savedMatch.id : editingId;
+  const name = draftOverrides.name ?? savedMatch?.name ?? `${t.schedule.newProfileDefault} ${profiles.length + 1}`;
+  const startMinute = draftOverrides.startMinute ?? savedMatch?.startMinuteOfDay ?? 9 * 60;
+  const endMinute = draftOverrides.endMinute ?? savedMatch?.endMinuteOfDay ?? 17 * 60;
+  const focusText = draftOverrides.focusText ?? String(savedMatch?.focusMinutes ?? 45);
+  const restText = draftOverrides.restText ?? String(savedMatch?.restMinutes ?? 5);
+  const activeDays = useMemo(
+    () => draftOverrides.activeDays ?? savedMatch?.activeDays ?? DEFAULT_ACTIVE_DAYS,
+    [draftOverrides.activeDays, savedMatch?.activeDays]
+  );
+
+  const isDirty = useMemo(() => {
+    if (draftMode === 'new_unsaved') return true;
+    if (!savedMatch) return false;
+    return (
+      name.trim() !== savedMatch.name ||
+      startMinute !== savedMatch.startMinuteOfDay ||
+      endMinute !== savedMatch.endMinuteOfDay ||
+      focusText !== String(savedMatch.focusMinutes) ||
+      restText !== String(savedMatch.restMinutes) ||
+      activeDays.join(',') !== savedMatch.activeDays.join(',')
+    );
+  }, [activeDays, draftMode, endMinute, focusText, name, restText, savedMatch, startMinute]);
+
+  const populateFormFromProfile = useCallback((selected: FocusProfile) => {
+    setDraftMode('existing');
     setEditingId(selected.id);
-    setName(selected.name);
-    setStartMinute(selected.startMinuteOfDay);
-    setEndMinute(selected.endMinuteOfDay);
-    setFocusText(String(selected.focusMinutes));
-    setRestText(String(selected.restMinutes));
-    setActiveDays(selected.activeDays);
-  };
-
-  if (activeProfileSignature !== syncedSignature) {
-    populateFormFromProfile(activeProfile);
-  }
+    setDraftOverrides({});
+  }, []);
 
   const topPadding = Platform.OS === 'web' ? Spacing.six + 24 : safeInsets.top + Spacing.two;
   const bottomPadding = safeInsets.bottom + BottomTabInset + Spacing.four;
@@ -94,8 +135,10 @@ export default function ScheduleScreen() {
       endMinute > startMinute
         ? endMinute - startMinute
         : 1440 - startMinute + endMinute;
-    const focusNum = Math.max(1, Number.parseInt(focusText, 10) || 1);
-    const restNum = Math.max(0, Number.parseInt(restText, 10) || 0);
+    const parsedFocus = Number.parseInt(focusText, 10);
+    const parsedRest = Number.parseInt(restText, 10);
+    const focusNum = Number.isFinite(parsedFocus) && parsedFocus >= 1 ? parsedFocus : 1;
+    const restNum = Number.isFinite(parsedRest) && parsedRest >= 0 ? parsedRest : 0;
     const cycleSpan = focusNum + restNum;
     const estCycles = Math.max(1, Math.floor((windowMins + restNum) / cycleSpan));
     return { windowMins, estCycles };
@@ -103,18 +146,47 @@ export default function ScheduleScreen() {
 
   const handleCreateNewProfile = () => {
     const newId = `profile-${Date.now()}`;
-    const newProfile: FocusProfile = {
-      id: newId,
+    setDraftMode('new_unsaved');
+    setEditingId(newId);
+    setDraftOverrides({
       name: `${t.schedule.newProfileDefault} ${profiles.length + 1}`,
-      startMinuteOfDay: 9 * 60,
-      endMinuteOfDay: 17 * 60,
-      focusMinutes: 45,
-      restMinutes: 5,
+      startMinute: 9 * 60,
+      endMinute: 17 * 60,
+      focusText: '45',
+      restText: '5',
       activeDays: [0, 1, 2, 3, 4, 5, 6],
-      isActive: true,
-    };
-    populateFormFromProfile(newProfile);
-    void saveProfile(newProfile, false);
+    });
+    setFeedbackMsg(null);
+  };
+
+  const handleDiscardDraft = () => {
+    Alert.alert(t.schedule.discardConfirmTitle, t.schedule.discardConfirmBody, [
+      { text: t.common.cancel, style: 'cancel' },
+      {
+        text: t.schedule.discardConfirmAction,
+        style: 'destructive',
+        onPress: () => {
+          const fallback = savedMatch ?? activeProfile;
+          populateFormFromProfile(fallback);
+        },
+      },
+    ]);
+  };
+
+  const handleSelectProfileChip = (selected: FocusProfile) => {
+    if (draftMode === 'existing' && selected.id === effectiveEditingId) return;
+    if (isDirty) {
+      Alert.alert(t.schedule.discardConfirmTitle, t.schedule.discardConfirmBody, [
+        { text: t.common.cancel, style: 'cancel' },
+        {
+          text: t.schedule.discardConfirmAction,
+          style: 'destructive',
+          onPress: () => populateFormFromProfile(selected),
+        },
+      ]);
+      return;
+    }
+    populateFormFromProfile(selected);
   };
 
   const handleTimeChange = (event: DateTimePickerEvent, selectedDate?: Date) => {
@@ -124,28 +196,71 @@ export default function ScheduleScreen() {
     if (event.type === 'dismissed' || !selectedDate || !pickerTarget) return;
     const mins = selectedDate.getHours() * 60 + selectedDate.getMinutes();
     if (pickerTarget === 'start') {
-      setStartMinute(mins);
+      setDraftOverrides((prev) => ({ ...prev, startMinute: mins }));
     } else {
-      setEndMinute(mins);
+      setDraftOverrides((prev) => ({ ...prev, endMinute: mins }));
     }
   };
 
   const adjustTimeStep = (target: 'start' | 'end', deltaMinutes: number) => {
     const normalize = (val: number) => ((val % 1440) + 1440) % 1440;
     if (target === 'start') {
-      setStartMinute((prev) => normalize(prev + deltaMinutes));
+      setDraftOverrides((prev) => ({
+        ...prev,
+        startMinute: normalize((prev.startMinute ?? startMinute) + deltaMinutes),
+      }));
     } else {
-      setEndMinute((prev) => normalize(prev + deltaMinutes));
+      setDraftOverrides((prev) => ({
+        ...prev,
+        endMinute: normalize((prev.endMinute ?? endMinute) + deltaMinutes),
+      }));
     }
   };
 
   const toggleDay = (dayIndex: number) => {
-    setActiveDays((prev) => {
-      if (prev.includes(dayIndex)) {
-        return prev.length > 1 ? prev.filter((d) => d !== dayIndex) : prev;
-      }
-      return [...prev, dayIndex].sort((a, b) => a - b);
-    });
+    const base = draftOverrides.activeDays ?? activeDays;
+    const nextDays = base.includes(dayIndex)
+      ? base.length > 1
+        ? base.filter((d) => d !== dayIndex)
+        : base
+      : [...base, dayIndex].sort((a, b) => a - b);
+    setDraftOverrides((prev) => ({ ...prev, activeDays: nextDays }));
+  };
+
+  const performSave = async (startImmediately: boolean, focusNum: number, restNum: number) => {
+    const trimmedName = name.trim() || t.schedule.newProfileDefault;
+    const shouldBeActive = startImmediately ? true : (savedMatch?.isActive ?? false);
+
+    await saveProfile(
+      {
+        id: effectiveEditingId,
+        name: trimmedName,
+        startMinuteOfDay: startMinute,
+        endMinuteOfDay: endMinute,
+        focusMinutes: focusNum,
+        restMinutes: restNum,
+        activeDays,
+        isActive: shouldBeActive,
+      },
+      startImmediately
+    );
+    setDraftMode('existing');
+    setEditingId(effectiveEditingId);
+    setDraftOverrides({});
+
+    if (startImmediately) {
+      router.navigate('/');
+      return;
+    }
+
+    if (feedbackTimerRef.current) {
+      clearTimeout(feedbackTimerRef.current);
+    }
+    setFeedbackMsg(t.schedule.savedToast);
+    feedbackTimerRef.current = setTimeout(() => {
+      setFeedbackMsg(null);
+      feedbackTimerRef.current = null;
+    }, 3000);
   };
 
   const handleSave = async (startImmediately: boolean) => {
@@ -157,28 +272,26 @@ export default function ScheduleScreen() {
       return;
     }
 
-    const trimmedName = name.trim() || t.schedule.newProfileDefault;
-    await saveProfile(
-      {
-        id: editingId,
-        name: trimmedName,
-        startMinuteOfDay: startMinute,
-        endMinuteOfDay: endMinute,
-        focusMinutes: focusNum,
-        restMinutes: restNum,
-        activeDays,
-        isActive: true,
-      },
-      startImmediately
-    );
-
-    if (startImmediately) {
-      router.navigate('/');
+    if (startImmediately && Platform.OS !== 'web' && !notificationsGranted) {
+      Alert.alert(t.today.permissionPromptTitle, t.today.permissionPromptBody, [
+        { text: t.common.cancel, style: 'cancel' },
+        {
+          text: t.today.permissionPromptContinue,
+          onPress: () => void performSave(true, focusNum, restNum),
+        },
+        {
+          text: t.today.permissionPromptAllow,
+          onPress: () => {
+            void requestNotificationsWithSync(true).finally(() => {
+              void performSave(true, focusNum, restNum);
+            });
+          },
+        },
+      ]);
       return;
     }
 
-    setFeedbackMsg(t.schedule.savedToast);
-    setTimeout(() => setFeedbackMsg(null), 3000);
+    await performSave(startImmediately, focusNum, restNum);
   };
 
   return (
@@ -274,20 +387,74 @@ export default function ScheduleScreen() {
               </Pressable>
             </View>
 
+            {/* Save / Unsaved Draft Status Banner */}
+            <View
+              style={[
+                styles.statusRow,
+                {
+                  backgroundColor: isDirty ? theme.warningSoft : theme.successSoft,
+                  borderColor: (isDirty ? theme.warning : theme.success) + '40',
+                },
+              ]}>
+              <View style={styles.statusLeft}>
+                <SymbolView
+                  name={
+                    isDirty
+                      ? { ios: 'exclamationmark.circle.fill', android: 'edit', web: 'edit' }
+                      : { ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' }
+                  }
+                  size={15}
+                  tintColor={isDirty ? theme.warning : theme.success}
+                />
+                <View style={styles.statusTextWrap}>
+                  <ThemedText
+                    type="smallBold"
+                    style={{ color: isDirty ? theme.warning : theme.success, fontSize: 12 }}>
+                    {draftMode === 'new_unsaved'
+                      ? t.schedule.unsavedNewBadge
+                      : isDirty
+                        ? t.schedule.unsavedChangesBadge
+                        : t.schedule.savedBadge}
+                  </ThemedText>
+                  {draftMode === 'new_unsaved' && (
+                    <ThemedText type="small" themeColor="textSecondary" style={{ fontSize: 11, lineHeight: 15 }}>
+                      {t.schedule.unsavedDashboardHint}
+                    </ThemedText>
+                  )}
+                </View>
+              </View>
+              {isDirty && (
+                <Pressable
+                  onPress={handleDiscardDraft}
+                  style={[styles.discardBtn, { backgroundColor: theme.surface }]}>
+                  <ThemedText style={{ color: theme.danger, fontSize: 11, fontWeight: '700' }}>
+                    {t.schedule.discardDraft}
+                  </ThemedText>
+                </Pressable>
+              )}
+            </View>
+
             <View style={styles.chipsRow}>
               {profiles.map((p) => {
-                const isSelected = p.id === editingId;
+                const isSelected = draftMode === 'existing' && p.id === effectiveEditingId;
+                const isDashboardActive = p.id === activeProfile.id;
                 return (
                   <Pressable
                     key={p.id}
-                    onPress={() => {
-                      populateFormFromProfile(p);
-                      void setActiveProfileId(p.id);
-                    }}
+                    onPress={() => handleSelectProfileChip(p)}
                     style={[
                       styles.chip,
+                      styles.chipFlexRow,
                       { backgroundColor: isSelected ? theme.primary : theme.surfaceElevated },
                     ]}>
+                    {isDashboardActive && (
+                      <View
+                        style={[
+                          styles.activeDot,
+                          { backgroundColor: isSelected ? '#FFFFFF' : theme.success },
+                        ]}
+                      />
+                    )}
                     <ThemedText
                       style={{ color: isSelected ? '#FFFFFF' : theme.text, fontWeight: '600' }}
                       numberOfLines={1}>
@@ -296,12 +463,28 @@ export default function ScheduleScreen() {
                   </Pressable>
                 );
               })}
+
+              {draftMode === 'new_unsaved' && (
+                <View
+                  style={[
+                    styles.chip,
+                    styles.draftChip,
+                    {
+                      backgroundColor: theme.warningSoft,
+                      borderColor: theme.warning,
+                    },
+                  ]}>
+                  <ThemedText style={{ color: theme.warning, fontWeight: '700' }} numberOfLines={1}>
+                    + {name.trim() || t.schedule.newProfileDefault}
+                  </ThemedText>
+                </View>
+              )}
             </View>
 
             <View style={styles.inputRow}>
               <TextInput
                 value={name}
-                onChangeText={setName}
+                onChangeText={(txt) => setDraftOverrides((prev) => ({ ...prev, name: txt }))}
                 placeholder={t.schedule.profileName}
                 placeholderTextColor={theme.textSecondary}
                 style={[
@@ -313,15 +496,15 @@ export default function ScheduleScreen() {
                   },
                 ]}
               />
-              {profiles.length > 1 && (
+              {draftMode === 'existing' && profiles.length > 1 && (
                 <Pressable
                   style={[styles.deleteBtn, { backgroundColor: theme.dangerSoft }]}
                   onPress={() => {
-                    const fallback = profiles.find((p) => p.id !== editingId);
+                    const fallback = profiles.find((p) => p.id !== effectiveEditingId);
                     if (fallback) {
                       populateFormFromProfile(fallback);
                     }
-                    void deleteProfile(editingId);
+                    void deleteProfile(effectiveEditingId);
                   }}>
                   <ThemedText
                     style={{ color: theme.danger, fontWeight: '700' }}
@@ -453,7 +636,7 @@ export default function ScheduleScreen() {
                 return (
                   <Pressable
                     key={mins}
-                    onPress={() => setFocusText(String(mins))}
+                    onPress={() => setDraftOverrides((prev) => ({ ...prev, focusText: String(mins) }))}
                     style={[
                       styles.chip,
                       { backgroundColor: selected ? theme.primary : theme.surfaceElevated },
@@ -468,7 +651,9 @@ export default function ScheduleScreen() {
               })}
               <TextInput
                 value={focusText}
-                onChangeText={setFocusText}
+                onChangeText={(txt) =>
+                  setDraftOverrides((prev) => ({ ...prev, focusText: txt.replace(/[^0-9]/g, '') }))
+                }
                 keyboardType="number-pad"
                 placeholder={t.schedule.customMinutes}
                 placeholderTextColor={theme.textSecondary}
@@ -497,7 +682,7 @@ export default function ScheduleScreen() {
                 return (
                   <Pressable
                     key={mins}
-                    onPress={() => setRestText(String(mins))}
+                    onPress={() => setDraftOverrides((prev) => ({ ...prev, restText: String(mins) }))}
                     style={[
                       styles.chip,
                       { backgroundColor: selected ? theme.success : theme.surfaceElevated },
@@ -512,7 +697,9 @@ export default function ScheduleScreen() {
               })}
               <TextInput
                 value={restText}
-                onChangeText={setRestText}
+                onChangeText={(txt) =>
+                  setDraftOverrides((prev) => ({ ...prev, restText: txt.replace(/[^0-9]/g, '') }))
+                }
                 keyboardType="number-pad"
                 placeholder={t.schedule.customMinutes}
                 placeholderTextColor={theme.textSecondary}
@@ -562,6 +749,8 @@ export default function ScheduleScreen() {
             </View>
           </View>
 
+          <PermissionsCard variant="inline" />
+
           <View style={styles.saveActionsRow}>
             <Pressable
               style={({ pressed }) => [
@@ -603,8 +792,6 @@ export default function ScheduleScreen() {
               </ThemedText>
             </View>
           )}
-
-          <PermissionsCard />
         </View>
       </ScrollView>
     </ThemedView>
@@ -695,6 +882,46 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: Radius.pill,
+  },
+  chipFlexRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  activeDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+  },
+  draftChip: {
+    borderWidth: 1,
+    borderStyle: 'dashed',
+  },
+  statusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+  },
+  statusLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  statusTextWrap: {
+    flex: 1,
+    gap: 1,
+  },
+  discardBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: Radius.sm,
+    flexShrink: 0,
   },
   inputRow: {
     flexDirection: 'row',

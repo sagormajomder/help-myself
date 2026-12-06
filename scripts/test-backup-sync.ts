@@ -184,6 +184,20 @@ function runTests(): void {
   assertEqual(mergedCloud.sessions.length, 2, 'Cloud merge unions sessions losslessly');
   assertEqual(mergedCloud.settings.language, 'bn', 'Newer remote settings win');
 
+  // 5. Cleared history timestamp prevents old sessions from resurrecting on sync
+  const clearedMerge = mergeCloudSyncData(
+    {
+      updatedAt: 6000,
+      settings: defaultSettings,
+      profiles: [baseProfile],
+      deletedProfileIds: {},
+      sessionsClearedAt: 1796296000000,
+      sessions: [],
+    },
+    remotePayload
+  );
+  assertEqual(clearedMerge.sessions.length, 0, 'Cleared history timestamp filters older remote sessions');
+
   console.log('All backup & sync assertions passed!');
 }
 

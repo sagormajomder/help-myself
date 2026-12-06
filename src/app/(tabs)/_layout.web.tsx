@@ -12,8 +12,8 @@ import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { useFocus } from '@/context/focus-context';
 import { useTheme } from '@/hooks/use-theme';
 
-import { ThemedText } from './themed-text';
-import { ThemedView } from './themed-view';
+import { ThemedText } from '@/components/themed-text';
+import { ThemedView } from '@/components/themed-view';
 
 export default function AppTabs() {
   const { t } = useFocus();

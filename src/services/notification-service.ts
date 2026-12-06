@@ -163,26 +163,9 @@ export async function getNotificationPermissionStatus(): Promise<PermissionStatu
   };
 }
 
-export async function ensureNotificationPermissions(): Promise<PermissionStatusSummary> {
-  if (Platform.OS === 'web') {
-    return { notificationsGranted: false, exactAlarmGranted: false };
-  }
-
-  const initial = await getNotificationPermissionStatus();
-  if (initial.notificationsGranted) {
-    return initial;
-  }
-
-  const requested = await Notifications.requestPermissionsAsync({
-    ios: { allowAlert: true, allowSound: true, allowBadge: false },
-  });
-  return {
-    notificationsGranted: requested.granted,
-    exactAlarmGranted: initial.exactAlarmGranted,
-  };
-}
-
-export async function requestNotificationPermission(): Promise<boolean> {
+export async function requestNotificationPermission(
+  openSettingsIfBlocked: boolean = true
+): Promise<boolean> {
   if (Platform.OS === 'web') return false;
 
   const current = await Notifications.getPermissionsAsync();
@@ -193,8 +176,8 @@ export async function requestNotificationPermission(): Promise<boolean> {
   });
   if (requested.granted) return true;
 
-  // If the OS won't show the prompt again, take the user to App Settings so they can enable notifications
-  if (!requested.canAskAgain) {
+  // If the OS won't show the prompt again, optionally take the user to App Settings
+  if (openSettingsIfBlocked && !requested.canAskAgain) {
     await Linking.openSettings();
   }
   return false;
@@ -269,7 +252,7 @@ export async function scheduleWindowAlarms(params: {
 
   if (!profile.isActive || slots.length === 0) return 0;
 
-  const { notificationsGranted } = await ensureNotificationPermissions();
+  const { notificationsGranted } = await getNotificationPermissionStatus();
   if (!notificationsGranted) return 0;
 
   const futureSlots = slots.filter((slot) => slot.endAt + shiftOffsetMs > nowMs + 1500);
@@ -353,7 +336,7 @@ export async function scheduleIndividualTimerAlarm(params: {
 
   if (triggerAt <= nowMs + 1000) return 0;
 
-  const { notificationsGranted } = await ensureNotificationPermissions();
+  const { notificationsGranted } = await getNotificationPermissionStatus();
   if (!notificationsGranted) return 0;
 
   const msg = buildIndividualDoneMessage(durationMinutes, settings.language);

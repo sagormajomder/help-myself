@@ -19,10 +19,7 @@ export interface TranslationStrings {
     completed_range: string;
   };
   today: {
-    activeProfile: string;
-    noProfile: string;
     timeRange: string;
-    cycleInfo: string;
     todayTotalFocus: string;
     cyclesCompleted: string;
     nextAlarmAt: string;
@@ -30,9 +27,10 @@ export interface TranslationStrings {
     readyInRange: string;
     noActiveDay: string;
     timelineTitle: string;
+    showAllSlots: string;
+    showFewerSlots: string;
     focusLabel: string;
     restLabel: string;
-    remaining: string;
     actions: {
       pause: string;
       resume: string;
@@ -43,9 +41,12 @@ export interface TranslationStrings {
       skipRest: string;
       snooze5: string;
       resetDay: string;
-      goToSchedule: string;
       testAlarm: string;
     };
+    permissionPromptTitle: string;
+    permissionPromptBody: string;
+    permissionPromptAllow: string;
+    permissionPromptContinue: string;
     alarmModal: {
       focusDoneTitle: string;
       restDoneTitle: string;
@@ -75,8 +76,15 @@ export interface TranslationStrings {
     newProfileDefault: string;
     profileName: string;
     deleteProfile: string;
-    activateProfile: string;
-    activeBadge: string;
+    dashboardActiveBadge: string;
+    unsavedNewBadge: string;
+    unsavedChangesBadge: string;
+    savedBadge: string;
+    unsavedDashboardHint: string;
+    discardDraft: string;
+    discardConfirmTitle: string;
+    discardConfirmBody: string;
+    discardConfirmAction: string;
     timeRangeTitle: string;
     startTime: string;
     endTime: string;
@@ -108,6 +116,8 @@ export interface TranslationStrings {
     openSettings: string;
     batteryTipTitle: string;
     batteryTipBody: string;
+    openAppInfo: string;
+    inlinePermissionWarn: string;
     validationError: string;
     done: string;
     appearanceTitle: string;
@@ -213,11 +223,27 @@ export interface TranslationStrings {
     slideBadge3: string;
     slideTitle3: string;
     slideDesc3: string;
+    slideBadge4: string;
+    slideTitle4: string;
+    slideDesc4: string;
+    slideBadge5: string;
+    slideTitle5: string;
+    slideDesc5: string;
     rhythmLabel: string;
     rhythmPomodoro: string;
     rhythmStudy: string;
     rhythmOffice: string;
     rhythmSummary: string;
+    individualNoteChip: string;
+    schedulePreviewDays: string;
+    schedulePreviewModes: string;
+    statsPreviewToday: string;
+    statsPreviewStreak: string;
+    statsPreviewChart: string;
+    permissionSlideTitle: string;
+    permissionGrantedBadge: string;
+    permissionNeededBadge: string;
+    grantExactAlarmBtn: string;
     previewAlarmBtn: string;
     previewAlarmPlaying: string;
     previewVoiceSampleEn: string;
@@ -225,16 +251,28 @@ export interface TranslationStrings {
     soundToggle: string;
     voiceToggle: string;
     stepFocus: string;
+    stepSchedule: string;
     stepAlarms: string;
+    stepStats: string;
     stepSync: string;
     nextStep: string;
     starterNote: string;
+    guideOpenBtn: string;
+    guideOpenDesc: string;
+    guideCloseBtn: string;
+    guideTitle: string;
+  };
+  privacy: {
+    cardTitle: string;
+    cardSubtitle: string;
+    summaryPoints: string[];
+    readFullBtn: string;
+    screenTitle: string;
   };
   backup: {
     sectionTitle: string;
     sectionDesc: string;
     formatBadge: string;
-    exportBtn: string;
     saveToDeviceBtn: string;
     shareBtn: string;
     importBtn: string;
@@ -272,10 +310,7 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       completed_range: 'আজকের রেঞ্জ শেষ',
     },
     today: {
-      activeProfile: 'অ্যাক্টিভ প্রোফাইল',
-      noProfile: 'কোনো প্রোফাইল নেই',
       timeRange: 'সময়সীমা',
-      cycleInfo: 'প্রতি সাইকেল',
       todayTotalFocus: 'আজ মোট ফোকাস',
       cyclesCompleted: 'সম্পন্ন সাইকেল',
       nextAlarmAt: 'অ্যালার্ম',
@@ -283,9 +318,10 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       readyInRange: 'প্রস্তুত · নিচে ট্যাপ করে শুরু করুন',
       noActiveDay: 'আজ অ্যাক্টিভ দিন নয়',
       timelineTitle: 'আজকের টাইমলাইন',
+      showAllSlots: 'সবগুলো দেখুন ({count}টি)',
+      showFewerSlots: 'সংক্ষিপ্ত করুন',
       focusLabel: 'ফোকাস',
       restLabel: 'রেস্ট',
-      remaining: 'বাকি আছে',
       actions: {
         pause: 'পজ করুন',
         resume: 'চালু করুন',
@@ -296,9 +332,13 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
         skipRest: 'রেস্ট স্কিপ',
         snooze5: '+৫ মি. স্নুজ',
         resetDay: 'রিসেট',
-        goToSchedule: 'শিডিউল সেট করুন',
         testAlarm: 'অ্যালার্ম টেস্ট',
       },
+      permissionPromptTitle: 'অ্যালার্ম পারমিশন চালু নেই',
+      permissionPromptBody:
+        'ফোন লক থাকলেও সময়মতো অ্যালার্ম ও ভয়েস পেতে নোটিফিকেশন পারমিশন দিন।',
+      permissionPromptAllow: 'পারমিশন দিন',
+      permissionPromptContinue: 'শব্দ ছাড়াই শুরু করুন',
       alarmModal: {
         focusDoneTitle: 'ফোকাস সময় পূর্ণ হয়েছে!',
         restDoneTitle: 'রেস্ট শেষ হয়েছে!',
@@ -328,8 +368,15 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       newProfileDefault: 'নতুন রুটিন',
       profileName: 'প্রোফাইলের নাম',
       deleteProfile: 'মুছুন',
-      activateProfile: 'চালু করুন',
-      activeBadge: 'অ্যাক্টিভ',
+      dashboardActiveBadge: 'ড্যাশবোর্ডে চালু',
+      unsavedNewBadge: 'নতুন (সেভ হয়নি)',
+      unsavedChangesBadge: 'পরিবর্তন সেভ হয়নি',
+      savedBadge: 'সেভ হয়েছে',
+      unsavedDashboardHint: 'সেভ না করা পর্যন্ত ড্যাশবোর্ডে দেখাবে না।',
+      discardDraft: 'বাতিল করুন',
+      discardConfirmTitle: 'অসংরক্ষিত পরিবর্তন বাতিল করবেন?',
+      discardConfirmBody: 'আপনার সেভ না করা প্রোফাইল বা পরিবর্তনগুলো মুছে যাবে।',
+      discardConfirmAction: 'বাতিল করুন',
       timeRangeTitle: 'দৈনিক সময়সীমা',
       startTime: 'শুরু',
       endTime: 'শেষ',
@@ -363,6 +410,8 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       batteryTipTitle: 'ব্যাকগ্রাউন্ড অ্যালার্ম টিপস',
       batteryTipBody:
         'Xiaomi, Samsung বা OnePlus ফোনে ঠিক সময়ে অ্যালার্ম পেতে App Info -> Battery-তে "Unrestricted" সিলেক্ট করুন।',
+      openAppInfo: 'App Info খুলুন',
+      inlinePermissionWarn: 'সময়মতো অ্যালার্ম পেতে অনুগ্রহ করে বাকি পারমিশন দিন:',
       validationError: 'শুরু ও শেষের সময় এবং ফোকাস মিনিট সঠিকভাবে দিন (ফোকাস >= ১ মিনিট)।',
       done: 'সম্পন্ন',
       appearanceTitle: 'অ্যাপিয়ারেন্স ও ভাষা',
@@ -468,20 +517,41 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       mergeBoth: 'দুটো একসাথে মার্জ করুন (প্রস্তাবিত)',
       restoreFromGoogle: 'Google ব্যাকআপ রিস্টোর করুন',
       keepDeviceData: 'এই ডিভাইসের ডেটা রাখুন',
-      slideBadge1: 'স্মার্ট ফোকাস রিদম',
+      slideBadge1: '১ · ফোকাস রিদম ও ড্যাশবোর্ড',
       slideTitle1: 'নিজের ছন্দে ফোকাস ও বিরতি সাজান',
-      slideDesc1: 'একটি স্টার্টার রিদম ট্যাপ করে প্রিভিউ দেখুন — পরে শিডিউল থেকে ইচ্ছামতো বদলাতে পারবেন।',
-      slideBadge2: 'নির্ভরযোগ্য অ্যালার্ম ও ভয়েস',
-      slideTitle2: 'সময়মতো অ্যালার্ম ও বাংলা/ইংরেজি ভয়েস',
-      slideDesc2: 'ফোন লক থাকলেও ঠিক সময়ে চাইম ও ভয়েস অ্যানাউন্সমেন্ট পান। নিচে ট্যাপ করে টেস্ট করুন!',
-      slideBadge3: 'নিরাপদ সিঙ্ক ও ব্যাকআপ',
-      slideTitle3: 'সব ডিভাইসে ডেটা রাখুন নিরাপদ',
-      slideDesc3: 'Google অটো-সিঙ্ক, অফলাইন গেস্ট মোড কিংবা পোর্টেবল JSON ব্যাকআপ — যেভাবে আপনার সুবিধা।',
+      slideDesc1:
+        'রুটিন প্রোফাইল বা রেস্ট ছাড়া কুইক "স্বতন্ত্র টাইমার" (১–৭২০ মি.) — দুভাবেই ফোকাস শুরু করতে পারেন।',
+      slideBadge2: '২ · কাস্টম শিডিউল বিল্ডার',
+      slideTitle2: 'দৈনিক সময়সীমা ও অটো/ম্যানুয়াল মোড',
+      slideDesc2:
+        'সকাল থেকে রাত বা রাত পেরোনো (Overnight) শিডিউল, অ্যাক্টিভ দিন এবং অটো-কন্টিনিউ বা ম্যানুয়াল কন্ট্রোল সেট করুন।',
+      slideBadge3: '৩ · অ্যালার্ম, ভয়েস ও পারমিশন',
+      slideTitle3: 'সময়মতো অ্যালার্ম ও বাংলা/ইংরেজি ভয়েস',
+      slideDesc3:
+        'ফোন লক থাকলেও ঠিক সময়ে চাইম ও ভয়েস অ্যালার্ম পেতে নিচের পারমিশনগুলো চালু করুন ও লাইভ টেস্ট করুন।',
+      slideBadge4: '৪ · পরিসংখ্যান ও স্ট্রিক',
+      slideTitle4: 'প্রতিদিনের অগ্রগতি ও ৭ দিনের গ্রাফ',
+      slideDesc4:
+        'আজকের মোট ফোকাস, সম্পন্ন সাইকেল, সাপ্তাহিক বার চার্ট এবং টানা ফোকাস স্ট্রিক অফলাইনেই ট্র্যাক করুন।',
+      slideBadge5: '৫ · সিঙ্ক, ব্যাকআপ ও প্রাইভেসি',
+      slideTitle5: 'সব ডেটা আপনার নিয়ন্ত্রণে ও নিরাপদ',
+      slideDesc5:
+        'বিজ্ঞাপন ও ট্র্যাকিংমুক্ত। অফলাইন গেস্ট মোড, পোর্টেবল JSON ব্যাকআপ কিংবা আপনার Google Drive-এ প্রাইভেট সিঙ্ক ব্যবহার করুন।',
       rhythmLabel: 'স্টার্টার রিদম বেছে নিন',
       rhythmPomodoro: '২৫/৫ পোমোডোরো',
       rhythmStudy: '৪৫/১০ ডিপ স্টাডি',
       rhythmOffice: '৬০/৫ অফিস ফোকাস',
       rhythmSummary: '{focus} মি. ফোকাস · {rest} মি. রেস্ট · দৈনিক ~{cycles} সাইকেল',
+      individualNoteChip: 'রেস্ট ছাড়া কুইক টাইমারও ড্যাশবোর্ডে আছে',
+      schedulePreviewDays: 'সক্রিয় দিন: রবি – বৃহঃ (অথবা সব দিন)',
+      schedulePreviewModes: 'অটো-কন্টিনিউ ↔ ম্যানুয়াল অ্যাকনলেজমেন্ট',
+      statsPreviewToday: 'আজকের ফোকাস',
+      statsPreviewStreak: 'টানা স্ট্রিক',
+      statsPreviewChart: '৭ দিনের প্রগ্রেস চার্ট ও সেশন লগ',
+      permissionSlideTitle: 'অ্যালার্মের জন্য প্রয়োজনীয় পারমিশন',
+      permissionGrantedBadge: 'চালু আছে',
+      permissionNeededBadge: 'অনুমতি দিন',
+      grantExactAlarmBtn: 'Exact Alarm দিন',
       previewAlarmBtn: 'সাউন্ড ও ভয়েস টেস্ট করুন',
       previewAlarmPlaying: 'বাজছে…',
       previewVoiceSampleEn: '25 minutes total focus done. Take a 5 minute rest now.',
@@ -489,17 +559,34 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       soundToggle: 'সাউন্ড',
       voiceToggle: 'ভয়েস',
       stepFocus: 'রিদম',
+      stepSchedule: 'শিডিউল',
       stepAlarms: 'অ্যালার্ম',
+      stepStats: 'হিসাব',
       stepSync: 'সিঙ্ক',
       nextStep: 'পরবর্তী',
       starterNote: 'অ্যাপ ওপেন হলে আপনার নির্বাচিত প্রোফাইলটি অ্যাক্টিভ থাকবে।',
+      guideOpenBtn: 'অ্যাপ গাইড ও ওয়েলকাম ট্যুর দেখুন',
+      guideOpenDesc: 'পুরো অ্যাপের ফিচারগুলো স্লাইড আকারে আবার দেখুন।',
+      guideCloseBtn: 'গাইড বন্ধ করুন',
+      guideTitle: 'অ্যাপ গাইড',
+    },
+    privacy: {
+      cardTitle: 'প্রাইভেসি পলিসি',
+      cardSubtitle: 'আপনার ডেটা কীভাবে সুরক্ষিত থাকে',
+      summaryPoints: [
+        'সম্পূর্ণ লোকাল-ফার্স্ট: ডেভেলপারের কোনো সার্ভারে ডেটা সংগ্রহ করা হয় না।',
+        'কোনো বিজ্ঞাপন, অ্যানালিটিক্স বা থার্ড-পার্টি ট্র্যাকিং SDK নেই।',
+        'Google সিঙ্ক ঐচ্ছিক — শুধু আপনার Drive-এর গোপন appDataFolder ব্যবহার করে।',
+        'যেকোনো সময় অ্যাপ থেকে ক্লাউড ও লোকাল ডেটা মুছে ফেলতে পারবেন।',
+      ],
+      readFullBtn: 'সম্পূর্ণ প্রাইভেসি পলিসি পড়ুন',
+      screenTitle: 'প্রাইভেসি পলিসি',
     },
     backup: {
       sectionTitle: 'ব্যাকআপ ও রিস্টোর',
       sectionDesc:
         'আপনার প্রোফাইল, সেটিংস ও ফোকাস হিস্ট্রি পোর্টেবল JSON ফাইল হিসেবে ফোনের ফোল্ডারে সেভ, শেয়ার বা রিস্টোর করুন।',
       formatBadge: 'JSON (.json)',
-      exportBtn: 'এক্সপোর্ট (.json)',
       saveToDeviceBtn: 'ডিভাইসে সেভ',
       shareBtn: 'অন্য অ্যাপে শেয়ার (Drive / সোশ্যাল)',
       importBtn: 'ইমপোর্ট (.json)',
@@ -535,10 +622,7 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       completed_range: 'Range Completed',
     },
     today: {
-      activeProfile: 'Active Profile',
-      noProfile: 'No Profile',
       timeRange: 'Time Range',
-      cycleInfo: 'Cycle',
       todayTotalFocus: "Today's Total Focus",
       cyclesCompleted: 'Cycles Completed',
       nextAlarmAt: 'Next Alarm',
@@ -546,9 +630,10 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       readyInRange: 'Schedule ready · Tap Start Focus to begin',
       noActiveDay: 'Today is not selected in Active Days',
       timelineTitle: "Today's Timeline",
+      showAllSlots: 'Show all ({count})',
+      showFewerSlots: 'Show fewer',
       focusLabel: 'Focus',
       restLabel: 'Rest',
-      remaining: 'Remaining',
       actions: {
         pause: 'Pause',
         resume: 'Resume',
@@ -559,9 +644,13 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
         skipRest: 'Skip Rest',
         snooze5: 'Snooze +5m',
         resetDay: 'Reset',
-        goToSchedule: 'Edit Schedule',
         testAlarm: 'Test Alarm',
       },
+      permissionPromptTitle: 'Alarm Permission Needed',
+      permissionPromptBody:
+        'Allow notifications so you receive focus and break alarms even when your screen is locked.',
+      permissionPromptAllow: 'Allow Permission',
+      permissionPromptContinue: 'Start Silently',
       alarmModal: {
         focusDoneTitle: 'Focus Milestone Reached!',
         restDoneTitle: 'Rest Time Over!',
@@ -591,8 +680,15 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       newProfileDefault: 'New Routine',
       profileName: 'Profile Name',
       deleteProfile: 'Delete',
-      activateProfile: 'Activate',
-      activeBadge: 'Active',
+      dashboardActiveBadge: 'Active on Dashboard',
+      unsavedNewBadge: 'New (Unsaved)',
+      unsavedChangesBadge: 'Unsaved Changes',
+      savedBadge: 'Saved',
+      unsavedDashboardHint: 'Unsaved profiles are hidden from the Dashboard until saved.',
+      discardDraft: 'Discard',
+      discardConfirmTitle: 'Discard unsaved changes?',
+      discardConfirmBody: 'Your unsaved profile or edits will be discarded.',
+      discardConfirmAction: 'Discard',
       timeRangeTitle: 'Daily Time Range (Local Time)',
       startTime: 'Start',
       endTime: 'End',
@@ -628,6 +724,8 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       batteryTipTitle: 'Background Alarm Tip',
       batteryTipBody:
         'On Xiaomi, Samsung, or OnePlus phones, set Battery to "Unrestricted" in App Info so alarms are never delayed.',
+      openAppInfo: 'Open App Info',
+      inlinePermissionWarn: 'Grant missing permissions for on-time alarms:',
       validationError: 'Please enter valid start/end times and focus duration (>= 1 min).',
       done: 'Done',
       appearanceTitle: 'Appearance & Language',
@@ -733,20 +831,41 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       mergeBoth: 'Merge Both (Recommended)',
       restoreFromGoogle: 'Restore from Google',
       keepDeviceData: 'Keep Device Data',
-      slideBadge1: 'Smart Focus Rhythm',
+      slideBadge1: '1 · Focus Rhythm & Dashboard',
       slideTitle1: 'Build your own focus & rest flow',
-      slideDesc1: 'Tap a starter rhythm below to preview your daily cadence — customizable anytime.',
-      slideBadge2: 'Exact Alarms & Voice',
-      slideTitle2: 'On-time chimes & bilingual voice cues',
-      slideDesc2: 'Get reliable background alarms and spoken totals in English or Bengali. Try it live!',
-      slideBadge3: 'Safe Sync & Backup',
-      slideTitle3: 'Keep your progress safe everywhere',
-      slideDesc3: 'Choose automatic Google Cloud backup, instant offline Guest mode, or portable JSON export.',
+      slideDesc1:
+        'Run recurring daily schedules or switch to the rest-free Individual Timer (1–720m) anytime.',
+      slideBadge2: '2 · Custom Schedule Builder',
+      slideTitle2: 'Daily windows & Auto/Manual modes',
+      slideDesc2:
+        'Set daytime or overnight ranges, active weekdays, and choose Auto-Continue or Manual confirmation.',
+      slideBadge3: '3 · Alarms, Voice & Permissions',
+      slideTitle3: 'On-time chimes & bilingual voice cues',
+      slideDesc3:
+        'Allow alarm permissions below so chimes and English/Bengali voice alerts fire reliably even when locked.',
+      slideBadge4: '4 · Stats & Streaks',
+      slideTitle4: 'Track daily totals & 7-day streaks',
+      slideDesc4:
+        'View today’s focus minutes, completed cycles, interactive 7-day bar charts, and daily streaks.',
+      slideBadge5: '5 · Sync, Backup & Privacy',
+      slideTitle5: 'Keep your data safe & private',
+      slideDesc5:
+        'Zero ads or trackers. Use offline Guest mode, portable JSON backups, or private Google Drive appDataFolder sync.',
       rhythmLabel: 'Choose a starter rhythm',
       rhythmPomodoro: '25/5 Pomodoro',
       rhythmStudy: '45/10 Deep Study',
       rhythmOffice: '60/5 Office Focus',
       rhythmSummary: '{focus}m focus · {rest}m rest · ~{cycles} cycles / day',
+      individualNoteChip: 'Also includes a rest-free Individual Timer',
+      schedulePreviewDays: 'Active Days: Sun – Thu (or custom weekdays)',
+      schedulePreviewModes: 'Auto-Continue ↔ Manual Acknowledgement',
+      statsPreviewToday: "Today's Focus",
+      statsPreviewStreak: 'Current Streak',
+      statsPreviewChart: '7-Day Progress Chart & Session Logs',
+      permissionSlideTitle: 'Permissions for Reliable Alarms',
+      permissionGrantedBadge: 'Granted',
+      permissionNeededBadge: 'Required',
+      grantExactAlarmBtn: 'Allow Exact Alarm',
       previewAlarmBtn: 'Test Chime & Voice',
       previewAlarmPlaying: 'Playing…',
       previewVoiceSampleEn: '25 minutes total focus done. Take a 5 minute rest now.',
@@ -754,17 +873,34 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       soundToggle: 'Sound',
       voiceToggle: 'Voice',
       stepFocus: 'Rhythm',
+      stepSchedule: 'Schedule',
       stepAlarms: 'Alarms',
+      stepStats: 'Stats',
       stepSync: 'Sync',
       nextStep: 'Next',
       starterNote: 'Your selected profile will be active as soon as the app opens.',
+      guideOpenBtn: 'App Guide & Welcome Tour',
+      guideOpenDesc: 'Review all app features anytime in interactive slides.',
+      guideCloseBtn: 'Close Guide',
+      guideTitle: 'App Guide',
+    },
+    privacy: {
+      cardTitle: 'Privacy Policy',
+      cardSubtitle: 'How your data is handled and protected',
+      summaryPoints: [
+        'Local-first design: no developer-operated backend servers.',
+        'Zero advertisements, analytics, or third-party tracking SDKs.',
+        'Optional Google Sign-In uses only hidden Google Drive appDataFolder.',
+        'Delete your cloud backup or local session history anytime.',
+      ],
+      readFullBtn: 'Read Full Privacy Policy',
+      screenTitle: 'Privacy Policy',
     },
     backup: {
       sectionTitle: 'Data Backup & Restore',
       sectionDesc:
         'Save your focus profiles, settings, and session history to a local folder, share via apps, or restore from JSON.',
       formatBadge: 'JSON (.json)',
-      exportBtn: 'Export Data (.json)',
       saveToDeviceBtn: 'Save to Device',
       shareBtn: 'Share via Apps (Drive, Messaging…)',
       importBtn: 'Import (.json)',

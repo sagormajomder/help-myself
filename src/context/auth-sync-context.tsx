@@ -121,6 +121,7 @@ export function AuthSyncProvider({ children }: { children: React.ReactNode }) {
     t,
     localMutationVersion,
     deletedProfileIds,
+    sessionsClearedAt,
     settingsUpdatedAt,
     notifyDataMutated,
     applyExternalSnapshot,
@@ -146,6 +147,7 @@ export function AuthSyncProvider({ children }: { children: React.ReactNode }) {
     settings,
     profiles,
     deletedProfileIds,
+    sessionsClearedAt,
     settingsUpdatedAt,
     t,
   });
@@ -156,10 +158,11 @@ export function AuthSyncProvider({ children }: { children: React.ReactNode }) {
       settings,
       profiles,
       deletedProfileIds,
+      sessionsClearedAt,
       settingsUpdatedAt,
       t,
     };
-  }, [authState, deletedProfileIds, profiles, settings, settingsUpdatedAt, t]);
+  }, [authState, deletedProfileIds, profiles, sessionsClearedAt, settings, settingsUpdatedAt, t]);
 
   const persistAuth = useCallback(async (next: AuthState) => {
     setAuthState(next);
@@ -201,6 +204,7 @@ export function AuthSyncProvider({ children }: { children: React.ReactNode }) {
     const updatedAt = Math.max(
       Date.now(),
       cur.settingsUpdatedAt,
+      cur.sessionsClearedAt,
       maxProfileTs,
       maxDeletedTs,
       maxSessionTs
@@ -214,6 +218,7 @@ export function AuthSyncProvider({ children }: { children: React.ReactNode }) {
       settings: cur.settings,
       profiles: cur.profiles,
       deletedProfileIds: cur.deletedProfileIds,
+      sessionsClearedAt: cur.sessionsClearedAt,
       sessions,
     };
   }, []);
@@ -269,6 +274,7 @@ export function AuthSyncProvider({ children }: { children: React.ReactNode }) {
                 settings: localPayload.settings,
                 profiles: localPayload.profiles,
                 deletedProfileIds: localPayload.deletedProfileIds ?? {},
+                sessionsClearedAt: localPayload.sessionsClearedAt ?? 0,
                 sessions: localPayload.sessions,
               },
               remotePayload
@@ -278,6 +284,7 @@ export function AuthSyncProvider({ children }: { children: React.ReactNode }) {
               profiles: merged.profiles,
               sessions: merged.sessions,
               deletedProfileIds: merged.deletedProfileIds,
+              sessionsClearedAt: merged.sessionsClearedAt,
               sessionMode: 'replace',
             });
             const uploadPayload: CloudSyncPayloadV1 = {
@@ -288,6 +295,7 @@ export function AuthSyncProvider({ children }: { children: React.ReactNode }) {
               settings: merged.settings,
               profiles: merged.profiles,
               deletedProfileIds: merged.deletedProfileIds,
+              sessionsClearedAt: merged.sessionsClearedAt,
               sessions: merged.sessions,
             };
             const uploadedId = await uploadCloudBackup(token, uploadPayload, meta.id);
@@ -303,6 +311,7 @@ export function AuthSyncProvider({ children }: { children: React.ReactNode }) {
                 settings: localPayload.settings,
                 profiles: localPayload.profiles,
                 deletedProfileIds: localPayload.deletedProfileIds ?? {},
+                sessionsClearedAt: localPayload.sessionsClearedAt ?? 0,
                 sessions: localPayload.sessions,
               },
               remotePayload
@@ -312,6 +321,7 @@ export function AuthSyncProvider({ children }: { children: React.ReactNode }) {
               profiles: merged.profiles,
               sessions: merged.sessions,
               deletedProfileIds: merged.deletedProfileIds,
+              sessionsClearedAt: merged.sessionsClearedAt,
               sessionMode: 'replace',
             });
           }
@@ -470,7 +480,6 @@ export function AuthSyncProvider({ children }: { children: React.ReactNode }) {
       return 'error';
     }
 
-    deletingCloudRef.current = true;
     setAuthBusy(true);
     setSyncError(null);
     try {
@@ -534,6 +543,7 @@ export function AuthSyncProvider({ children }: { children: React.ReactNode }) {
             settings: localPayload.settings,
             profiles: localPayload.profiles,
             deletedProfileIds: localPayload.deletedProfileIds ?? {},
+            sessionsClearedAt: localPayload.sessionsClearedAt ?? 0,
             sessions: localPayload.sessions,
           },
           remotePayload
@@ -543,6 +553,7 @@ export function AuthSyncProvider({ children }: { children: React.ReactNode }) {
           profiles: merged.profiles,
           sessions: merged.sessions,
           deletedProfileIds: merged.deletedProfileIds,
+          sessionsClearedAt: merged.sessionsClearedAt,
           sessionMode: 'replace',
         });
         if (previousAuth.pendingSync || remotePayload.updatedAt < localPayload.updatedAt) {
@@ -554,6 +565,7 @@ export function AuthSyncProvider({ children }: { children: React.ReactNode }) {
             settings: merged.settings,
             profiles: merged.profiles,
             deletedProfileIds: merged.deletedProfileIds,
+            sessionsClearedAt: merged.sessionsClearedAt,
             sessions: merged.sessions,
           };
           const uploadedId = await uploadCloudBackup(token, uploadPayload, meta.id);
@@ -589,6 +601,7 @@ export function AuthSyncProvider({ children }: { children: React.ReactNode }) {
         profiles: remotePayload.profiles,
         sessions: remotePayload.sessions,
         deletedProfileIds: remotePayload.deletedProfileIds,
+        sessionsClearedAt: remotePayload.sessionsClearedAt,
         sessionMode: 'replace',
       });
       setNeedsReconnect(false);
@@ -635,6 +648,7 @@ export function AuthSyncProvider({ children }: { children: React.ReactNode }) {
             profiles: remotePayload.profiles,
             sessions: remotePayload.sessions,
             deletedProfileIds: remotePayload.deletedProfileIds,
+            sessionsClearedAt: remotePayload.sessionsClearedAt,
             sessionMode: 'replace',
           });
         } else if (choice === 'keep_local') {
@@ -648,6 +662,7 @@ export function AuthSyncProvider({ children }: { children: React.ReactNode }) {
               settings: localPayload.settings,
               profiles: localPayload.profiles,
               deletedProfileIds: localPayload.deletedProfileIds ?? {},
+              sessionsClearedAt: localPayload.sessionsClearedAt ?? 0,
               sessions: localPayload.sessions,
             },
             remotePayload
@@ -657,6 +672,7 @@ export function AuthSyncProvider({ children }: { children: React.ReactNode }) {
             profiles: merged.profiles,
             sessions: merged.sessions,
             deletedProfileIds: merged.deletedProfileIds,
+            sessionsClearedAt: merged.sessionsClearedAt,
             sessionMode: 'replace',
           });
           const uploadPayload: CloudSyncPayloadV1 = {
@@ -667,6 +683,7 @@ export function AuthSyncProvider({ children }: { children: React.ReactNode }) {
             settings: merged.settings,
             profiles: merged.profiles,
             deletedProfileIds: merged.deletedProfileIds,
+            sessionsClearedAt: merged.sessionsClearedAt,
             sessions: merged.sessions,
           };
           const id = await uploadCloudBackup(token, uploadPayload, remoteFileId);
@@ -743,7 +760,6 @@ export function AuthSyncProvider({ children }: { children: React.ReactNode }) {
       debounceTimerRef.current = null;
     }
 
-    deletingCloudRef.current = true;
     setAuthBusy(true);
     setSyncError(null);
     try {

@@ -302,6 +302,11 @@ export function parseCloudSyncPayload(raw: unknown): CloudSyncPayloadV1 | null {
     }
   }
 
+  const sessionsClearedAt =
+    typeof obj.sessionsClearedAt === 'number' && Number.isFinite(obj.sessionsClearedAt)
+      ? obj.sessionsClearedAt
+      : 0;
+
   return {
     schemaVersion: BACKUP_SCHEMA_VERSION,
     app: BACKUP_APP_ID,
@@ -311,6 +316,7 @@ export function parseCloudSyncPayload(raw: unknown): CloudSyncPayloadV1 | null {
     settings: sanitizeSettings(obj.settings),
     profiles: ensureSingleActiveProfile(profiles),
     deletedProfileIds,
+    sessionsClearedAt,
     sessions: Array.from(sessionMap.values()).sort((a, b) => b.completedAt - a.completedAt),
   };
 }
@@ -321,6 +327,7 @@ export function mergeCloudSyncData(
     settings: AppSettings;
     profiles: FocusProfile[];
     deletedProfileIds: Record<string, number>;
+    sessionsClearedAt?: number;
     sessions: FocusSessionLog[];
   },
   remote: CloudSyncPayloadV1
@@ -328,6 +335,7 @@ export function mergeCloudSyncData(
   settings: AppSettings;
   profiles: FocusProfile[];
   deletedProfileIds: Record<string, number>;
+  sessionsClearedAt: number;
   sessions: FocusSessionLog[];
 } {
   const mergedDeleted: Record<string, number> = { ...local.deletedProfileIds };
@@ -364,10 +372,16 @@ export function mergeCloudSyncData(
       ? sanitizeSettings(remote.settings)
       : sanitizeSettings(local.settings);
 
+  const mergedClearedAt = Math.max(local.sessionsClearedAt ?? 0, remote.sessionsClearedAt ?? 0);
+  const mergedSessions = mergeSessionLists(local.sessions, remote.sessions).filter(
+    (s) => s.completedAt > mergedClearedAt
+  );
+
   return {
     settings,
     profiles: ensureSingleActiveProfile(mergedProfiles),
     deletedProfileIds: mergedDeleted,
-    sessions: mergeSessionLists(local.sessions, remote.sessions),
+    sessionsClearedAt: mergedClearedAt,
+    sessions: mergedSessions,
   };
 }

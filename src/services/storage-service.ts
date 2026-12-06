@@ -22,6 +22,7 @@ const KEYS = {
   INDIVIDUAL_TIMER: 'hm_individual_timer_v1',
   AUTH_STATE: 'hm_auth_state_v1',
   DELETED_PROFILE_IDS: 'hm_deleted_profile_ids_v1',
+  SESSIONS_CLEARED_AT: 'hm_sessions_cleared_at_v1',
   WEB_SESSIONS: 'hm_web_sessions_v1',
 } as const;
 
@@ -238,6 +239,21 @@ export async function loadDeletedProfileIds(): Promise<Record<string, number>> {
 
 export async function saveDeletedProfileIds(map: Record<string, number>): Promise<void> {
   await setKvItem(KEYS.DELETED_PROFILE_IDS, JSON.stringify(map));
+}
+
+export async function loadSessionsClearedAt(): Promise<number> {
+  try {
+    const raw = await getKvItem(KEYS.SESSIONS_CLEARED_AT);
+    if (!raw) return 0;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export async function saveSessionsClearedAt(ts: number): Promise<void> {
+  await setKvItem(KEYS.SESSIONS_CLEARED_AT, String(Math.max(0, Math.round(ts))));
 }
 
 export async function loadSettings(): Promise<AppSettings> {

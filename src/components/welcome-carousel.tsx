@@ -1,8 +1,9 @@
-import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Alert,
+  Linking,
   NativeScrollEvent,
   NativeSyntheticEvent,
   Platform,
@@ -28,6 +29,7 @@ import { useResolvedColorScheme, useTheme } from '@/hooks/use-theme';
 import { playAlarmFeedback, stopAlarmSound } from '@/services/sound-service';
 import { speakAnnouncement, stopSpeech } from '@/services/speech-service';
 import { DEFAULT_PROFILES } from '@/services/storage-service';
+import { triggerSelectionHaptic } from '@/utils/haptics';
 import { formatMinuteOfDay } from '@/utils/schedule-calculator';
 
 import { ThemedText } from './themed-text';
@@ -68,12 +70,6 @@ export const STARTER_RHYTHMS: StarterRhythmOption[] = [
   buildStarterOption('office-focus', 'primary', 60, 5, 10 * 60, 17 * 60),
 ];
 
-const SLIDE_IMAGES = [
-  require('@/assets/images/welcome-focus.png'),
-  require('@/assets/images/welcome-alarms.png'),
-  require('@/assets/images/welcome-sync.png'),
-] as const;
-
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
 const MINI_RING_SIZE = 54;
@@ -81,23 +77,32 @@ const MINI_STROKE = 6;
 const MINI_CENTER = MINI_RING_SIZE / 2;
 const MINI_RADIUS = (MINI_RING_SIZE - MINI_STROKE) / 2;
 const MINI_CIRCUMFERENCE = 2 * Math.PI * MINI_RADIUS;
-
-function triggerTapHaptic() {
-  if (Platform.OS !== 'web') {
-    void Haptics.selectionAsync().catch(() => undefined);
-  }
-}
+const TOTAL_SLIDES = 5;
+const ALARMS_SLIDE_INDEX = 2;
 
 interface WelcomeCarouselProps {
   selectedRhythm: StarterRhythmId;
   onSelectRhythm: (id: StarterRhythmId) => void;
+  mode?: 'onboarding' | 'guide';
 }
 
-export function WelcomeCarousel({ selectedRhythm, onSelectRhythm }: WelcomeCarouselProps) {
+export function WelcomeCarousel({
+  selectedRhythm,
+  onSelectRhythm,
+  mode = 'onboarding',
+}: WelcomeCarouselProps) {
   const theme = useTheme();
   const scheme = useResolvedColorScheme();
   const cardStyle = getCardStyle(scheme);
-  const { settings, t, updateSettings } = useFocus();
+  const {
+    settings,
+    t,
+    updateSettings,
+    notificationsGranted,
+    exactAlarmGranted,
+    requestNotificationsWithSync,
+    requestExactAlarmWithSync,
+  } = useFocus();
 
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [pageWidth, setPageWidth] = useState(0);
@@ -105,11 +110,11 @@ export function WelcomeCarousel({ selectedRhythm, onSelectRhythm }: WelcomeCarou
   const [previewPlaying, setPreviewPlaying] = useState(false);
   const [selectedSyncFeature, setSelectedSyncFeature] = useState<'sync' | 'backup' | 'guest'>('sync');
   const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hasAutoPromptedNotifRef = useRef(false);
 
   const activeRhythmOption =
     STARTER_RHYTHMS.find((r) => r.id === selectedRhythm) ?? STARTER_RHYTHMS[2];
 
-  // Focus ratio of the selected cycle (focus / (focus + rest))
   const focusRatio =
     activeRhythmOption.focusMinutes /
     Math.max(1, activeRhythmOption.focusMinutes + activeRhythmOption.restMinutes);
@@ -138,6 +143,19 @@ export function WelcomeCarousel({ selectedRhythm, onSelectRhythm }: WelcomeCarou
     }
   }, [previewPlaying, wavePulse]);
 
+  // Contextual lazy permission request ONLY when the user opens the Alarms slide
+  useEffect(() => {
+    if (
+      activeSlide === ALARMS_SLIDE_INDEX &&
+      Platform.OS !== 'web' &&
+      !notificationsGranted &&
+      !hasAutoPromptedNotifRef.current
+    ) {
+      hasAutoPromptedNotifRef.current = true;
+      void requestNotificationsWithSync(false);
+    }
+  }, [activeSlide, notificationsGranted, requestNotificationsWithSync]);
+
   useEffect(() => {
     return () => {
       if (previewTimerRef.current) {
@@ -157,7 +175,7 @@ export function WelcomeCarousel({ selectedRhythm, onSelectRhythm }: WelcomeCarou
   }));
 
   const goToSlide = (index: number) => {
-    triggerTapHaptic();
+    triggerSelectionHaptic();
     setActiveSlide(index);
     if (pageWidth > 0) {
       scrollRef.current?.scrollTo({ x: index * pageWidth, animated: true });
@@ -167,15 +185,15 @@ export function WelcomeCarousel({ selectedRhythm, onSelectRhythm }: WelcomeCarou
   const handleMomentumEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (pageWidth <= 0) return;
     const nextIdx = Math.round(e.nativeEvent.contentOffset.x / pageWidth);
-    const clamped = Math.max(0, Math.min(2, nextIdx));
+    const clamped = Math.max(0, Math.min(TOTAL_SLIDES - 1, nextIdx));
     if (clamped !== activeSlide) {
       setActiveSlide(clamped);
-      triggerTapHaptic();
+      triggerSelectionHaptic();
     }
   };
 
   const handlePreviewAlarm = async () => {
-    triggerTapHaptic();
+    triggerSelectionHaptic();
     if (previewTimerRef.current) {
       clearTimeout(previewTimerRef.current);
       previewTimerRef.current = null;
@@ -205,6 +223,21 @@ export function WelcomeCarousel({ selectedRhythm, onSelectRhythm }: WelcomeCarou
     }, 3200);
   };
 
+  const handleExactAlarmFromSlide = async () => {
+    triggerSelectionHaptic();
+    const res = await requestExactAlarmWithSync();
+    if (!res.granted && (res.reason === 'not_declared' || res.reason === 'error')) {
+      const message =
+        res.reason === 'not_declared'
+          ? t.schedule.exactAlarmRebuildBody
+          : t.schedule.exactAlarmMissing;
+      Alert.alert(t.schedule.permissionsTitle, message, [
+        { text: t.schedule.openSettings, onPress: () => void Linking.openSettings() },
+        { text: t.today.alarmModal.dismiss },
+      ]);
+    }
+  };
+
   const cycleTotalMinutes = activeRhythmOption.focusMinutes + activeRhythmOption.restMinutes;
   const windowMinutes =
     activeRhythmOption.endMinuteOfDay > activeRhythmOption.startMinuteOfDay
@@ -227,7 +260,13 @@ export function WelcomeCarousel({ selectedRhythm, onSelectRhythm }: WelcomeCarou
   };
 
   const rhythmAccent = theme[activeRhythmOption.accentKey];
-  const stepTitles = [t.auth.stepFocus, t.auth.stepAlarms, t.auth.stepSync];
+  const stepTitles = [
+    t.auth.stepFocus,
+    t.auth.stepSchedule,
+    t.auth.stepAlarms,
+    t.auth.stepStats,
+    t.auth.stepSync,
+  ];
 
   const syncFeatureOptions: {
     id: 'sync' | 'backup' | 'guest';
@@ -278,17 +317,34 @@ export function WelcomeCarousel({ selectedRhythm, onSelectRhythm }: WelcomeCarou
       badge: t.auth.slideBadge2,
       title: t.auth.slideTitle2,
       desc: t.auth.slideDesc2,
-      tint: theme.success,
-      soft: theme.successSoft,
+      tint: theme.teal,
+      soft: theme.tealSoft,
     },
     {
       badge: t.auth.slideBadge3,
       title: t.auth.slideTitle3,
       desc: t.auth.slideDesc3,
+      tint: theme.success,
+      soft: theme.successSoft,
+    },
+    {
+      badge: t.auth.slideBadge4,
+      title: t.auth.slideTitle4,
+      desc: t.auth.slideDesc4,
+      tint: theme.coral,
+      soft: theme.coralSoft,
+    },
+    {
+      badge: t.auth.slideBadge5,
+      title: t.auth.slideTitle5,
+      desc: t.auth.slideDesc5,
       tint: theme.accentPurple,
       soft: theme.accentPurpleSoft,
     },
   ];
+
+  const artBorderColor =
+    scheme === 'dark' ? 'rgba(104, 92, 255, 0.32)' : 'rgba(91, 78, 255, 0.12)';
 
   return (
     <View
@@ -299,7 +355,7 @@ export function WelcomeCarousel({ selectedRhythm, onSelectRhythm }: WelcomeCarou
           setPageWidth(w);
         }
       }}>
-      {/* Interactive Step Selector Tabs */}
+      {/* Interactive 5-Step Selector Bar */}
       <View style={[styles.stepTabsWrap, { backgroundColor: theme.surfaceElevated }]}>
         {stepTitles.map((label, idx) => {
           const selected = activeSlide === idx;
@@ -307,9 +363,12 @@ export function WelcomeCarousel({ selectedRhythm, onSelectRhythm }: WelcomeCarou
             <Pressable
               key={label}
               onPress={() => goToSlide(idx)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected }}
+              accessibilityLabel={`${idx + 1}. ${label}`}
               style={({ pressed }) => [
                 styles.stepTab,
-                selected && { backgroundColor: theme.surface },
+                selected && { flex: 2.1, backgroundColor: theme.surface },
                 selected && cardStyle,
                 pressed && styles.pressed,
               ]}>
@@ -328,22 +387,21 @@ export function WelcomeCarousel({ selectedRhythm, onSelectRhythm }: WelcomeCarou
                   {idx + 1}
                 </ThemedText>
               </View>
-              <ThemedText
-                style={[
-                  styles.stepTabLabel,
-                  { color: selected ? theme.text : theme.textSecondary },
-                ]}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.8}>
-                {label}
-              </ThemedText>
+              {selected && (
+                <ThemedText
+                  style={[styles.stepTabLabel, { color: theme.text }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.78}>
+                  {label}
+                </ThemedText>
+              )}
             </Pressable>
           );
         })}
       </View>
 
-      {/* Swipeable Onboarding Slides */}
+      {/* Swipeable Onboarding / Guide Slides */}
       {pageWidth > 0 && (
         <ScrollView
           ref={scrollRef}
@@ -356,22 +414,146 @@ export function WelcomeCarousel({ selectedRhythm, onSelectRhythm }: WelcomeCarou
           {slideMeta.map((meta, idx) => (
             <View key={meta.badge} style={{ width: pageWidth }}>
               <View style={[styles.slideCard, cardStyle]}>
-                {/* Visual Illustration Stage */}
+                {/* Visual Stage */}
                 <View
                   style={[
                     styles.artStage,
                     {
-                      backgroundColor: '#F5F3FF',
-                      borderColor:
-                        scheme === 'dark' ? 'rgba(104, 92, 255, 0.32)' : 'rgba(91, 78, 255, 0.12)',
+                      backgroundColor: idx === 1 || idx === 3 ? theme.surfaceElevated : '#F5F3FF',
+                      borderColor: artBorderColor,
                     },
                   ]}>
-                  <Image
-                    source={SLIDE_IMAGES[idx]}
-                    style={styles.illustration}
-                    contentFit="contain"
-                    transition={220}
-                  />
+                  {idx === 0 && (
+                    <Image
+                      source={require('@/assets/images/welcome-focus.png')}
+                      style={styles.illustration}
+                      contentFit="contain"
+                      transition={220}
+                    />
+                  )}
+
+                  {idx === 1 && (
+                    <View style={styles.stagePreviewWrap}>
+                      <View style={styles.scheduleTimeCards}>
+                        <View
+                          style={[
+                            styles.scheduleTimeChip,
+                            { backgroundColor: theme.surface, borderColor: theme.border },
+                          ]}>
+                          <ThemedText type="small" themeColor="textSecondary">
+                            {t.schedule.startTime}
+                          </ThemedText>
+                          <ThemedText type="smallBold" style={{ color: theme.primary }}>
+                            9:00 AM
+                          </ThemedText>
+                        </View>
+                        <SymbolView
+                          name={{ ios: 'arrow.right', android: 'arrow_forward', web: 'arrow_forward' }}
+                          size={16}
+                          tintColor={theme.teal}
+                        />
+                        <View
+                          style={[
+                            styles.scheduleTimeChip,
+                            { backgroundColor: theme.surface, borderColor: theme.border },
+                          ]}>
+                          <ThemedText type="small" themeColor="textSecondary">
+                            {t.schedule.endTime}
+                          </ThemedText>
+                          <ThemedText type="smallBold" style={{ color: theme.teal }}>
+                            11:00 PM
+                          </ThemedText>
+                        </View>
+                      </View>
+                      <View style={styles.miniDaysRow}>
+                        {t.schedule.daysShort.map((day, dIdx) => {
+                          const on = dIdx < 5;
+                          return (
+                            <View
+                              key={day}
+                              style={[
+                                styles.miniDayPill,
+                                { backgroundColor: on ? theme.primary : theme.surface },
+                              ]}>
+                              <ThemedText
+                                style={[
+                                  styles.miniDayText,
+                                  { color: on ? '#FFFFFF' : theme.textSecondary },
+                                ]}
+                                numberOfLines={1}>
+                                {day.slice(0, 2)}
+                              </ThemedText>
+                            </View>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  )}
+
+                  {idx === 2 && (
+                    <Image
+                      source={require('@/assets/images/welcome-alarms.png')}
+                      style={styles.illustration}
+                      contentFit="contain"
+                      transition={220}
+                    />
+                  )}
+
+                  {idx === 3 && (
+                    <View style={styles.stagePreviewWrap}>
+                      <View style={styles.miniStatsRow}>
+                        <View
+                          style={[
+                            styles.miniStatTile,
+                            { backgroundColor: theme.surface, borderColor: theme.border },
+                          ]}>
+                          <ThemedText style={[styles.miniStatNum, { color: theme.primary }]}>
+                            2h 30m
+                          </ThemedText>
+                          <ThemedText style={styles.miniStatLbl} themeColor="textSecondary">
+                            {t.auth.statsPreviewToday}
+                          </ThemedText>
+                        </View>
+                        <View
+                          style={[
+                            styles.miniStatTile,
+                            { backgroundColor: theme.surface, borderColor: theme.border },
+                          ]}>
+                          <ThemedText style={[styles.miniStatNum, { color: theme.coral }]}>
+                            5 {t.stats.daysUnit}
+                          </ThemedText>
+                          <ThemedText style={styles.miniStatLbl} themeColor="textSecondary">
+                            {t.auth.statsPreviewStreak}
+                          </ThemedText>
+                        </View>
+                      </View>
+                      <View style={styles.miniChartRow}>
+                        {[38, 65, 50, 88, 72, 95, 60].map((pct, barIdx) => (
+                          <View key={barIdx} style={styles.miniBarCol}>
+                            <View
+                              style={[
+                                styles.miniBarFill,
+                                {
+                                  height: `${pct}%`,
+                                  backgroundColor: barIdx === 5 ? theme.primary : theme.teal + 'B5',
+                                },
+                              ]}
+                            />
+                          </View>
+                        ))}
+                      </View>
+                    </View>
+                  )}
+
+                  {idx === 4 && (
+                    <Image
+                      source={require('@/assets/images/welcome-sync.png')}
+                      style={styles.illustration}
+                      contentFit="contain"
+                      transition={220}
+                    />
+                  )}
+
                   <View style={[styles.floatingBadge, { backgroundColor: meta.soft }]}>
                     <View style={[styles.badgeDot, { backgroundColor: meta.tint }]} />
                     <ThemedText
@@ -397,7 +579,7 @@ export function WelcomeCarousel({ selectedRhythm, onSelectRhythm }: WelcomeCarou
                   </ThemedText>
                 </View>
 
-                {/* Interactive Slide 1: Rhythm Simulator */}
+                {/* Slide 1 Interactive: Starter Rhythm Simulator + Individual Timer note */}
                 {idx === 0 && (
                   <View
                     style={[
@@ -443,7 +625,7 @@ export function WelcomeCarousel({ selectedRhythm, onSelectRhythm }: WelcomeCarou
 
                       <View style={styles.rhythmMetaText}>
                         <ThemedText type="smallBold" numberOfLines={1}>
-                          {t.auth.rhythmLabel}
+                          {mode === 'onboarding' ? t.auth.rhythmLabel : t.auth.stepFocus}
                         </ThemedText>
                         <ThemedText
                           type="small"
@@ -463,7 +645,7 @@ export function WelcomeCarousel({ selectedRhythm, onSelectRhythm }: WelcomeCarou
                           <Pressable
                             key={opt.id}
                             onPress={() => {
-                              triggerTapHaptic();
+                              triggerSelectionHaptic();
                               onSelectRhythm(opt.id);
                             }}
                             style={({ pressed }) => [
@@ -488,11 +670,55 @@ export function WelcomeCarousel({ selectedRhythm, onSelectRhythm }: WelcomeCarou
                         );
                       })}
                     </View>
+
+                    <View style={[styles.infoPillRow, { backgroundColor: theme.surface }]}>
+                      <SymbolView
+                        name={{ ios: 'timer', android: 'timer', web: 'timer' }}
+                        size={13}
+                        tintColor={theme.primary}
+                      />
+                      <ThemedText type="small" themeColor="textSecondary" style={styles.infoPillText}>
+                        {t.auth.individualNoteChip}
+                      </ThemedText>
+                    </View>
                   </View>
                 )}
 
-                {/* Interactive Slide 2: Live Chime & Voice Preview */}
+                {/* Slide 2 Interactive: Schedule & Mode Highlights */}
                 {idx === 1 && (
+                  <View
+                    style={[
+                      styles.interactiveBox,
+                      {
+                        backgroundColor: theme.surfaceElevated,
+                        borderColor: theme.border,
+                      },
+                    ]}>
+                    <View style={styles.infoPillRow}>
+                      <SymbolView
+                        name={{ ios: 'calendar', android: 'calendar_today', web: 'calendar_today' }}
+                        size={14}
+                        tintColor={theme.teal}
+                      />
+                      <ThemedText type="smallBold" style={styles.infoPillText}>
+                        {t.auth.schedulePreviewDays}
+                      </ThemedText>
+                    </View>
+                    <View style={styles.infoPillRow}>
+                      <SymbolView
+                        name={{ ios: 'arrow.triangle.2.circlepath', android: 'sync', web: 'sync' }}
+                        size={14}
+                        tintColor={theme.primary}
+                      />
+                      <ThemedText type="small" themeColor="textSecondary" style={styles.infoPillText}>
+                        {t.auth.schedulePreviewModes}
+                      </ThemedText>
+                    </View>
+                  </View>
+                )}
+
+                {/* Slide 3 Interactive: Live Chime & Voice Preview + Contextual Permissions */}
+                {idx === 2 && (
                   <View
                     style={[
                       styles.interactiveBox,
@@ -533,7 +759,7 @@ export function WelcomeCarousel({ selectedRhythm, onSelectRhythm }: WelcomeCarou
                     <View style={styles.toggleRow}>
                       <Pressable
                         onPress={() => {
-                          triggerTapHaptic();
+                          triggerSelectionHaptic();
                           void updateSettings({ soundEnabled: !settings.soundEnabled });
                         }}
                         style={({ pressed }) => [
@@ -567,7 +793,7 @@ export function WelcomeCarousel({ selectedRhythm, onSelectRhythm }: WelcomeCarou
 
                       <Pressable
                         onPress={() => {
-                          triggerTapHaptic();
+                          triggerSelectionHaptic();
                           void updateSettings({ voiceEnabled: !settings.voiceEnabled });
                         }}
                         style={({ pressed }) => [
@@ -599,11 +825,95 @@ export function WelcomeCarousel({ selectedRhythm, onSelectRhythm }: WelcomeCarou
                         </ThemedText>
                       </Pressable>
                     </View>
+
+                    {Platform.OS !== 'web' && (
+                      <View
+                        style={[
+                          styles.permSlideBox,
+                          { backgroundColor: theme.surface, borderColor: theme.border },
+                        ]}>
+                        <ThemedText type="smallBold" style={styles.permSlideTitle}>
+                          {t.auth.permissionSlideTitle}
+                        </ThemedText>
+                        <View style={styles.permActionRow}>
+                          <ThemedText type="small" style={styles.permLabel}>
+                            {notificationsGranted
+                              ? t.schedule.notificationsOk
+                              : t.schedule.notificationsMissing}
+                          </ThemedText>
+                          {notificationsGranted ? (
+                            <View style={[styles.permBadge, { backgroundColor: theme.successSoft }]}>
+                              <ThemedText style={[styles.permBadgeText, { color: theme.success }]}>
+                                {t.auth.permissionGrantedBadge}
+                              </ThemedText>
+                            </View>
+                          ) : (
+                            <Pressable
+                              onPress={() => void requestNotificationsWithSync(true)}
+                              style={[styles.permBtn, { backgroundColor: theme.primary }]}>
+                              <ThemedText style={styles.permBtnText}>
+                                {t.schedule.requestPermission}
+                              </ThemedText>
+                            </Pressable>
+                          )}
+                        </View>
+
+                        {Platform.OS === 'android' && (
+                          <View style={styles.permActionRow}>
+                            <ThemedText type="small" style={styles.permLabel}>
+                              {exactAlarmGranted
+                                ? t.schedule.exactAlarmOk
+                                : t.schedule.exactAlarmMissing}
+                            </ThemedText>
+                            {exactAlarmGranted ? (
+                              <View
+                                style={[styles.permBadge, { backgroundColor: theme.successSoft }]}>
+                                <ThemedText
+                                  style={[styles.permBadgeText, { color: theme.success }]}>
+                                  {t.auth.permissionGrantedBadge}
+                                </ThemedText>
+                              </View>
+                            ) : (
+                              <Pressable
+                                onPress={() => void handleExactAlarmFromSlide()}
+                                style={[styles.permBtn, { backgroundColor: theme.warning }]}>
+                                <ThemedText style={styles.permBtnText}>
+                                  {t.auth.grantExactAlarmBtn}
+                                </ThemedText>
+                              </Pressable>
+                            )}
+                          </View>
+                        )}
+                      </View>
+                    )}
                   </View>
                 )}
 
-                {/* Interactive Slide 3: Sync / Backup / Guest Mode Explorer */}
-                {idx === 2 && (
+                {/* Slide 4 Interactive: Stats & Streaks Summary */}
+                {idx === 3 && (
+                  <View
+                    style={[
+                      styles.interactiveBox,
+                      {
+                        backgroundColor: theme.surfaceElevated,
+                        borderColor: theme.border,
+                      },
+                    ]}>
+                    <View style={styles.infoPillRow}>
+                      <SymbolView
+                        name={{ ios: 'chart.bar.fill', android: 'bar_chart', web: 'bar_chart' }}
+                        size={15}
+                        tintColor={theme.coral}
+                      />
+                      <ThemedText type="smallBold" style={styles.infoPillText}>
+                        {t.auth.statsPreviewChart}
+                      </ThemedText>
+                    </View>
+                  </View>
+                )}
+
+                {/* Slide 5 Interactive: Sync / Backup / Guest Mode Explorer */}
+                {idx === 4 && (
                   <View
                     style={[
                       styles.interactiveBox,
@@ -619,7 +929,7 @@ export function WelcomeCarousel({ selectedRhythm, onSelectRhythm }: WelcomeCarou
                           <Pressable
                             key={item.id}
                             onPress={() => {
-                              triggerTapHaptic();
+                              triggerSelectionHaptic();
                               setSelectedSyncFeature(item.id);
                             }}
                             style={({ pressed }) => [
@@ -664,7 +974,7 @@ export function WelcomeCarousel({ selectedRhythm, onSelectRhythm }: WelcomeCarou
       {/* Pagination Dots + Next Chip */}
       <View style={styles.pagerFooter}>
         <View style={styles.dotsRow}>
-          {[0, 1, 2].map((idx) => {
+          {Array.from({ length: TOTAL_SLIDES }).map((_, idx) => {
             const active = activeSlide === idx;
             return (
               <Pressable
@@ -683,7 +993,7 @@ export function WelcomeCarousel({ selectedRhythm, onSelectRhythm }: WelcomeCarou
           })}
         </View>
 
-        {activeSlide < 2 && (
+        {activeSlide < TOTAL_SLIDES - 1 && (
           <Pressable
             onPress={() => goToSlide(activeSlide + 1)}
             style={({ pressed }) => [
@@ -752,17 +1062,87 @@ const styles = StyleSheet.create({
   },
   artStage: {
     width: '100%',
-    height: 158,
+    height: 152,
     borderRadius: Radius.lg,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
     position: 'relative',
+    paddingHorizontal: 14,
   },
   illustration: {
-    width: 144,
-    height: 144,
+    width: 136,
+    height: 136,
+  },
+  stagePreviewWrap: {
+    width: '100%',
+    gap: 10,
+    paddingTop: 22,
+  },
+  scheduleTimeCards: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  scheduleTimeChip: {
+    flex: 1,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+  },
+  miniDaysRow: {
+    flexDirection: 'row',
+    gap: 5,
+    justifyContent: 'center',
+  },
+  miniDayPill: {
+    flex: 1,
+    paddingVertical: 5,
+    borderRadius: Radius.sm,
+    alignItems: 'center',
+  },
+  miniDayText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  miniStatsRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  miniStatTile: {
+    flex: 1,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+  },
+  miniStatNum: {
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  miniStatLbl: {
+    fontSize: 10,
+  },
+  miniChartRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    height: 44,
+    gap: 6,
+    paddingHorizontal: 8,
+  },
+  miniBarCol: {
+    flex: 1,
+    height: '100%',
+    justifyContent: 'flex-end',
+  },
+  miniBarFill: {
+    width: '100%',
+    borderRadius: 4,
   },
   floatingBadge: {
     position: 'absolute',
@@ -790,7 +1170,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
   },
   slideTitle: {
-    fontSize: 19,
+    fontSize: 18,
     lineHeight: 24,
     fontWeight: '800',
   },
@@ -853,6 +1233,18 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     textAlign: 'center',
   },
+  infoPillRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: Radius.md,
+  },
+  infoPillText: {
+    flex: 1,
+    fontSize: 12,
+  },
   previewAlarmBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -886,6 +1278,44 @@ const styles = StyleSheet.create({
   quickToggleText: {
     fontSize: 12,
     lineHeight: 16,
+    fontWeight: '700',
+  },
+  permSlideBox: {
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    padding: 10,
+    gap: 8,
+  },
+  permSlideTitle: {
+    fontSize: 12,
+  },
+  permActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  permLabel: {
+    flex: 1,
+    fontSize: 12,
+  },
+  permBadge: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: Radius.pill,
+  },
+  permBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  permBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: Radius.sm,
+  },
+  permBtnText: {
+    color: '#FFFFFF',
+    fontSize: 11,
     fontWeight: '700',
   },
   syncChipRow: {

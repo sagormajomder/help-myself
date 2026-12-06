@@ -13,9 +13,11 @@ import {
 import {
   cancelAllScheduledAlarms,
   configureForegroundNotificationHandler,
-  ensureNotificationPermissions,
+  type ExactAlarmRequestResult,
   getNotificationPermissionStatus,
   NOTIFICATION_ACTION,
+  requestExactAlarmPermission,
+  requestNotificationPermission,
   scheduleIndividualTimerAlarm,
   scheduleWindowAlarms,
   setupNotificationChannelsAndCategories,
@@ -32,6 +34,7 @@ import {
   loadIndividualTimerState,
   loadProfiles,
   loadRuntimeState,
+  loadSessionsClearedAt,
   loadSettings,
   loadTimerMode,
   mergeMissingStarterProfiles,
@@ -40,6 +43,7 @@ import {
   saveIndividualTimerState,
   saveProfiles,
   saveRuntimeState,
+  saveSessionsClearedAt,
   saveSettings,
   saveTimerMode,
   upsertSessionLogs,
@@ -88,9 +92,14 @@ interface FocusContextValue {
   notificationsGranted: boolean;
   exactAlarmGranted: boolean;
   hasMissingPermissions: boolean;
+  guideVisible: boolean;
+  openGuide: () => void;
+  closeGuide: () => void;
   setNotificationsGrantedState: (granted: boolean) => void;
   setExactAlarmGrantedState: (granted: boolean) => void;
   refreshPermissions: () => Promise<void>;
+  requestNotificationsWithSync: (openSettingsIfBlocked?: boolean) => Promise<boolean>;
+  requestExactAlarmWithSync: () => Promise<ExactAlarmRequestResult>;
   updateSettings: (patch: Partial<AppSettings>) => Promise<void>;
   setTimerMode: (mode: TimerMode) => Promise<void>;
   setIndividualDuration: (minutes: number) => Promise<void>;
@@ -111,8 +120,10 @@ interface FocusContextValue {
   dismissAlarmModal: () => void;
   testAlarm: () => Promise<void>;
   bumpStatsRevision: () => void;
+  markSessionsCleared: () => Promise<void>;
   localMutationVersion: number;
   deletedProfileIds: Record<string, number>;
+  sessionsClearedAt: number;
   settingsUpdatedAt: number;
   notifyDataMutated: () => void;
   applyExternalSnapshot: (params: {
@@ -120,6 +131,7 @@ interface FocusContextValue {
     profiles: FocusProfile[];
     sessions: FocusSessionLog[];
     deletedProfileIds?: Record<string, number>;
+    sessionsClearedAt?: number;
     sessionMode: 'merge' | 'replace';
   }) => Promise<void>;
 }
@@ -315,12 +327,15 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
   const [statsRevision, setStatsRevision] = useState(0);
   const [notificationsGranted, setNotificationsGranted] = useState(true);
   const [exactAlarmGranted, setExactAlarmGranted] = useState(true);
+  const [guideVisible, setGuideVisible] = useState(false);
   const [localMutationVersion, setLocalMutationVersion] = useState(0);
   const [deletedProfileIds, setDeletedProfileIds] = useState<Record<string, number>>({});
+  const [sessionsClearedAt, setSessionsClearedAt] = useState(0);
   const [settingsUpdatedAt, setSettingsUpdatedAt] = useState(0);
 
   const handledSlotsRef = useRef<Set<string>>(new Set());
   const handledIndividualRef = useRef<Set<string>>(new Set());
+  const lastNotificationResponseIdRef = useRef<string | null>(null);
 
   const notifyDataMutated = useCallback(() => {
     setLocalMutationVersion((v) => v + 1);
@@ -384,6 +399,7 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
         loadedMode,
         loadedIndividual,
         loadedDeletedIds,
+        loadedSessionsClearedAt,
       ] = await Promise.all([
         loadSettings(),
         loadProfiles(),
@@ -391,6 +407,7 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
         loadTimerMode(),
         loadIndividualTimerState(),
         loadDeletedProfileIds(),
+        loadSessionsClearedAt(),
       ]);
       if (!mounted) return;
 
@@ -404,6 +421,7 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
       setThemeMode(loadedSettings.themeMode);
       setProfiles(hydratedProfiles);
       setDeletedProfileIds(loadedDeletedIds);
+      setSessionsClearedAt(loadedSessionsClearedAt);
       await setupNotificationChannelsAndCategories(loadedSettings.language);
 
       const currentActive =
@@ -481,7 +499,7 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
       setRuntime(initialRuntime);
       setReady(true);
 
-      const permStatus = await ensureNotificationPermissions();
+      const permStatus = await getNotificationPermissionStatus();
       if (mounted) {
         setNotificationsGranted(permStatus.notificationsGranted);
         setExactAlarmGranted(permStatus.exactAlarmGranted);
@@ -844,6 +862,24 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
     setExactAlarmGranted(status.exactAlarmGranted);
   }, []);
 
+  const requestNotificationsWithSync = useCallback(
+    async (openSettingsIfBlocked: boolean = true): Promise<boolean> => {
+      const granted = await requestNotificationPermission(openSettingsIfBlocked);
+      setNotificationsGranted(granted);
+      return granted;
+    },
+    []
+  );
+
+  const requestExactAlarmWithSync = useCallback(async (): Promise<ExactAlarmRequestResult> => {
+    const result = await requestExactAlarmPermission();
+    setExactAlarmGranted(result.granted);
+    return result;
+  }, []);
+
+  const openGuide = useCallback(() => setGuideVisible(true), []);
+  const closeGuide = useCallback(() => setGuideVisible(false), []);
+
   // Foreground 1-second clock tick & AppState sync
   useEffect(() => {
     if (!ready) return;
@@ -945,53 +981,50 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
     await syncNotifications(activeProfile, slots, settings, nextShift, false);
   }, [activeProfile, individualTimer, runtime, settings, slots, syncNotifications, timerMode]);
 
-  const startRestFromAck = useCallback(async () => {
-    stopAlarmSound();
-    await stopSpeech();
-    setActiveAlarm(null);
-    if (!runtime) return;
+  const advanceFromAck = useCallback(
+    async (expectedNextType: 'rest' | 'focus') => {
+      stopAlarmSound();
+      await stopSpeech();
+      setActiveAlarm(null);
+      if (!runtime) return;
 
-    const now = Date.now();
-    const waitDelta = runtime.pausedAt ? Math.max(0, now - runtime.pausedAt) : 0;
-    const nextShift = runtime.shiftOffsetMs + waitDelta;
-    const nextIndex = Math.min(runtime.currentSlotIndex + 1, Math.max(0, slots.length - 1));
-    const nextSlot = slots[nextIndex];
-    const next: RuntimeTimerState = {
-      ...runtime,
-      currentSlotIndex: nextIndex,
-      phase: nextSlot ? (nextSlot.type === 'rest' ? 'resting' : 'focusing') : 'completed_range',
-      pausedAt: null,
-      pendingAckType: null,
-      shiftOffsetMs: nextShift,
-    };
-    setRuntime(next);
-    await saveRuntimeState(next);
-    await syncNotifications(activeProfile, slots, settings, nextShift, false);
-  }, [activeProfile, runtime, settings, slots, syncNotifications]);
+      const now = Date.now();
+      const waitDelta = runtime.pausedAt ? Math.max(0, now - runtime.pausedAt) : 0;
+      const nextShift = runtime.shiftOffsetMs + waitDelta;
+      const nextIndex = Math.min(runtime.currentSlotIndex + 1, Math.max(0, slots.length - 1));
+      const nextSlot = slots[nextIndex];
+      const nextPhase: TimerPhase = nextSlot
+        ? nextSlot.type === expectedNextType
+          ? expectedNextType === 'rest'
+            ? 'resting'
+            : 'focusing'
+          : nextSlot.type === 'focus'
+            ? 'focusing'
+            : 'resting'
+        : 'completed_range';
+
+      const next: RuntimeTimerState = {
+        ...runtime,
+        currentSlotIndex: nextIndex,
+        phase: nextPhase,
+        pausedAt: null,
+        pendingAckType: null,
+        shiftOffsetMs: nextShift,
+      };
+      setRuntime(next);
+      await saveRuntimeState(next);
+      await syncNotifications(activeProfile, slots, settings, nextShift, false);
+    },
+    [activeProfile, runtime, settings, slots, syncNotifications]
+  );
+
+  const startRestFromAck = useCallback(async () => {
+    await advanceFromAck('rest');
+  }, [advanceFromAck]);
 
   const startFocusFromAck = useCallback(async () => {
-    stopAlarmSound();
-    await stopSpeech();
-    setActiveAlarm(null);
-    if (!runtime) return;
-
-    const now = Date.now();
-    const waitDelta = runtime.pausedAt ? Math.max(0, now - runtime.pausedAt) : 0;
-    const nextShift = runtime.shiftOffsetMs + waitDelta;
-    const nextIndex = Math.min(runtime.currentSlotIndex + 1, Math.max(0, slots.length - 1));
-    const nextSlot = slots[nextIndex];
-    const next: RuntimeTimerState = {
-      ...runtime,
-      currentSlotIndex: nextIndex,
-      phase: nextSlot ? (nextSlot.type === 'focus' ? 'focusing' : 'resting') : 'completed_range',
-      pausedAt: null,
-      pendingAckType: null,
-      shiftOffsetMs: nextShift,
-    };
-    setRuntime(next);
-    await saveRuntimeState(next);
-    await syncNotifications(activeProfile, slots, settings, nextShift, false);
-  }, [activeProfile, runtime, settings, slots, syncNotifications]);
+    await advanceFromAck('focus');
+  }, [advanceFromAck]);
 
   const skipRest = useCallback(async () => {
     stopAlarmSound();
@@ -1167,9 +1200,16 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
     await cancelAllScheduledAlarms();
   }, [activeProfile.id, individualTimer.durationMinutes, timerMode, windowKey]);
 
-  // Listen for notification action buttons
+  // Listen for notification action buttons & recover cold-start action
   useEffect(() => {
-    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+    if (!ready || Platform.OS === 'web') return;
+
+    const handleActionResponse = (response: Notifications.NotificationResponse | null) => {
+      if (!response) return;
+      const key = `${response.notification.request.identifier}:${response.actionIdentifier}`;
+      if (lastNotificationResponseIdRef.current === key) return;
+      lastNotificationResponseIdRef.current = key;
+
       const actionId = response.actionIdentifier;
       if (actionId === NOTIFICATION_ACTION.START_REST) {
         void startRestFromAck();
@@ -1180,9 +1220,15 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
       } else if (actionId === NOTIFICATION_ACTION.SNOOZE_5) {
         void snooze5Min();
       }
-    });
+    };
+
+    void Notifications.getLastNotificationResponseAsync()
+      .then(handleActionResponse)
+      .catch(() => undefined);
+
+    const sub = Notifications.addNotificationResponseReceivedListener(handleActionResponse);
     return () => sub.remove();
-  }, [skipRest, snooze5Min, startFocusFromAck, startRestFromAck]);
+  }, [ready, skipRest, snooze5Min, startFocusFromAck, startRestFromAck]);
 
   const applyNewProfilesAndResync = useCallback(
     async (
@@ -1414,6 +1460,12 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
       setProfiles(next);
       await saveProfiles(next);
       notifyDataMutated();
+
+      const affectsRunningActive = stampedProfile.isActive || stampedProfile.id === activeProfile.id || startImmediately;
+      if (!affectsRunningActive) {
+        return;
+      }
+
       if (timerMode === 'individual') {
         const resetInd: IndividualTimerState = {
           ...normalizeIndividualForDate(individualTimer, Date.now()),
@@ -1430,6 +1482,7 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
       await applyNewProfilesAndResync(next, settings, startImmediately);
     },
     [
+      activeProfile.id,
       applyNewProfilesAndResync,
       individualTimer,
       notifyDataMutated,
@@ -1525,6 +1578,7 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
     async (id: string) => {
       if (profiles.length <= 1) return;
       const now = Date.now();
+      const deletedWasActive = activeProfile.id === id;
       const filtered = profiles.filter((p) => p.id !== id);
       const hasActive = filtered.some((p) => p.isActive);
       const next = hasActive
@@ -1536,9 +1590,12 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
       setProfiles(next);
       await saveProfiles(next);
       notifyDataMutated();
-      await applyNewProfilesAndResync(next, settings);
+      if (deletedWasActive) {
+        await applyNewProfilesAndResync(next, settings);
+      }
     },
     [
+      activeProfile.id,
       applyNewProfilesAndResync,
       deletedProfileIds,
       notifyDataMutated,
@@ -1595,12 +1652,21 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
     notifyDataMutated();
   }, [notifyDataMutated]);
 
+  const markSessionsCleared = useCallback(async () => {
+    const ts = Date.now();
+    setSessionsClearedAt(ts);
+    await saveSessionsClearedAt(ts);
+    setStatsRevision((v) => v + 1);
+    notifyDataMutated();
+  }, [notifyDataMutated]);
+
   const applyExternalSnapshot = useCallback(
     async (params: {
       settings: AppSettings;
       profiles: FocusProfile[];
       sessions: FocusSessionLog[];
       deletedProfileIds?: Record<string, number>;
+      sessionsClearedAt?: number;
       sessionMode: 'merge' | 'replace';
     }) => {
       const safeProfiles =
@@ -1618,6 +1684,11 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
         await saveDeletedProfileIds(params.deletedProfileIds);
       }
 
+      if (typeof params.sessionsClearedAt === 'number' && params.sessionsClearedAt > sessionsClearedAt) {
+        setSessionsClearedAt(params.sessionsClearedAt);
+        await saveSessionsClearedAt(params.sessionsClearedAt);
+      }
+
       if (params.sessionMode === 'replace') {
         await replaceAllSessionLogs(params.sessions);
       } else {
@@ -1627,7 +1698,7 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
       setStatsRevision((v) => v + 1);
       await applyNewProfilesAndResync(safeProfiles, params.settings, false);
     },
-    [applyNewProfilesAndResync, setThemeMode]
+    [applyNewProfilesAndResync, sessionsClearedAt, setThemeMode]
   );
 
   const hasMissingPermissions =
@@ -1731,9 +1802,14 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
     notificationsGranted,
     exactAlarmGranted,
     hasMissingPermissions,
+    guideVisible,
+    openGuide,
+    closeGuide,
     setNotificationsGrantedState: setNotificationsGranted,
     setExactAlarmGrantedState: setExactAlarmGranted,
     refreshPermissions,
+    requestNotificationsWithSync,
+    requestExactAlarmWithSync,
     updateSettings,
     setTimerMode,
     setIndividualDuration,
@@ -1754,8 +1830,10 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
     dismissAlarmModal,
     testAlarm,
     bumpStatsRevision,
+    markSessionsCleared,
     localMutationVersion,
     deletedProfileIds,
+    sessionsClearedAt,
     settingsUpdatedAt,
     notifyDataMutated,
     applyExternalSnapshot,

@@ -45,10 +45,6 @@ function isAuthRequiredNativeError(err: unknown): boolean {
   );
 }
 
-export function isGoogleAuthSupportedPlatform(): boolean {
-  return Platform.OS !== 'web';
-}
-
 export function isGoogleAuthConfigured(): boolean {
   return Platform.OS !== 'web' && WEB_CLIENT_ID.length > 0;
 }

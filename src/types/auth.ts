@@ -26,6 +26,7 @@ export interface CloudSyncPayloadV1 {
   settings: AppSettings;
   profiles: FocusProfile[];
   deletedProfileIds?: Record<string, number>;
+  sessionsClearedAt?: number;
   sessions: FocusSessionLog[];
 }
 

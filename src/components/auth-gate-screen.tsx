@@ -1,4 +1,3 @@
-import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { SymbolView } from 'expo-symbols';
 import React, { useState } from 'react';
@@ -26,12 +25,7 @@ import { useResolvedColorScheme, useTheme } from '@/hooks/use-theme';
 import { stopAlarmSound } from '@/services/sound-service';
 import { stopSpeech } from '@/services/speech-service';
 import type { AppThemeMode } from '@/types/focus';
-
-function triggerTapHaptic() {
-  if (Platform.OS !== 'web') {
-    void Haptics.selectionAsync().catch(() => undefined);
-  }
-}
+import { triggerSelectionHaptic } from '@/utils/haptics';
 
 function GoogleMarkIcon() {
   return (
@@ -66,6 +60,8 @@ export function AuthGateOverlay() {
     ready: focusReady,
     settings,
     t,
+    guideVisible,
+    closeGuide,
     updateSettings,
     selectStarterProfile,
   } = useFocus();
@@ -84,11 +80,19 @@ export function AuthGateOverlay() {
   const [hasPickedStarter, setHasPickedStarter] = useState(false);
 
   const cardStyle = getCardStyle(scheme);
-  const showWelcome = authReady && focusReady && authState.mode === 'unselected';
+  const showOnboarding = authReady && focusReady && authState.mode === 'unselected';
+  const isGuideOnly = !showOnboarding && authReady && focusReady && guideVisible;
+  const showWelcome = showOnboarding || isGuideOnly;
 
   const stopPreviewAudio = () => {
     stopAlarmSound();
     void stopSpeech();
+  };
+
+  const handleCloseGuide = () => {
+    triggerSelectionHaptic();
+    stopPreviewAudio();
+    closeGuide();
   };
 
   const handleSelectRhythm = (id: StarterRhythmId) => {
@@ -97,20 +101,20 @@ export function AuthGateOverlay() {
   };
 
   const handleToggleLanguage = () => {
-    triggerTapHaptic();
+    triggerSelectionHaptic();
     const nextLang = settings.language === 'bn' ? 'en' : 'bn';
     void updateSettings({ language: nextLang });
   };
 
   const handleCycleTheme = () => {
-    triggerTapHaptic();
+    triggerSelectionHaptic();
     const idx = THEME_CYCLE.indexOf(settings.themeMode);
     const nextTheme = THEME_CYCLE[(idx + 1) % THEME_CYCLE.length];
     void updateSettings({ themeMode: nextTheme });
   };
 
   const handleContinueGoogle = async () => {
-    triggerTapHaptic();
+    triggerSelectionHaptic();
     stopPreviewAudio();
     if (hasPickedStarter) {
       await selectStarterProfile(selectedRhythm);
@@ -122,7 +126,7 @@ export function AuthGateOverlay() {
   };
 
   const handleContinueGuest = async () => {
-    triggerTapHaptic();
+    triggerSelectionHaptic();
     stopPreviewAudio();
     await selectStarterProfile(selectedRhythm);
     await continueAsGuest();
@@ -138,7 +142,11 @@ export function AuthGateOverlay() {
   return (
     <>
       {showWelcome && (
-        <Modal visible animationType="fade" presentationStyle="fullScreen">
+        <Modal
+          visible
+          animationType="fade"
+          presentationStyle="fullScreen"
+          onRequestClose={isGuideOnly ? handleCloseGuide : undefined}>
           <View
             style={[
               styles.container,
@@ -210,21 +218,37 @@ export function AuthGateOverlay() {
                     numberOfLines={1}
                     adjustsFontSizeToFit
                     minimumFontScale={0.78}>
-                    {t.auth.welcomeTitle}
+                    {isGuideOnly ? t.auth.guideTitle : t.auth.welcomeTitle}
                   </ThemedText>
                   <ThemedText themeColor="textSecondary" style={styles.subtitle}>
                     {t.auth.welcomeSubtitle}
                   </ThemedText>
                 </View>
 
-                {/* Interactive Onboarding Carousel */}
+                {/* Interactive Onboarding / App Guide Carousel */}
                 <WelcomeCarousel
                   selectedRhythm={selectedRhythm}
                   onSelectRhythm={handleSelectRhythm}
+                  mode={isGuideOnly ? 'guide' : 'onboarding'}
                 />
 
                 {/* Bottom CTA Dock */}
-                <View style={styles.actionsWrap}>
+                {isGuideOnly ? (
+                  <View style={styles.actionsWrap}>
+                    <Pressable
+                      onPress={handleCloseGuide}
+                      style={({ pressed }) => [
+                        styles.googleBtn,
+                        { backgroundColor: theme.primary },
+                        pressed && styles.pressed,
+                      ]}>
+                      <ThemedText style={styles.googleBtnText} numberOfLines={1}>
+                        {t.auth.guideCloseBtn}
+                      </ThemedText>
+                    </Pressable>
+                  </View>
+                ) : (
+                  <View style={styles.actionsWrap}>
                   {Platform.OS !== 'web' && (
                     <Pressable
                       disabled={authBusy}
@@ -284,6 +308,7 @@ export function AuthGateOverlay() {
                     {`${t.auth.starterNote} ${t.auth.guestNote}`}
                   </ThemedText>
                 </View>
+                )}
               </View>
             </ScrollView>
           </View>

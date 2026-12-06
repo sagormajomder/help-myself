@@ -1,5 +1,6 @@
+import { useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
   Platform,
@@ -36,7 +37,14 @@ export default function StatsScreen() {
   const theme = useTheme();
   const scheme = useResolvedColorScheme();
   const cardStyle = getCardStyle(scheme);
-  const { settings, t, statsRevision, bumpStatsRevision } = useFocus();
+  const { settings, t, statsRevision, markSessionsCleared } = useFocus();
+  const [focusRefreshTick, setFocusRefreshTick] = useState(0);
+
+  useFocusEffect(
+    useCallback(() => {
+      setFocusRefreshTick((v) => v + 1);
+    }, [])
+  );
 
   const [daily, setDaily] = useState<DailyStatsSummary[]>([]);
   const [recentLogs, setRecentLogs] = useState<FocusSessionLog[]>([]);
@@ -60,13 +68,17 @@ export default function StatsScreen() {
       setRecentLogs(logsData);
       setTotals(allTimeData);
       if (daysData.length > 0) {
-        setSelectedDayKey((prev) => prev ?? daysData[daysData.length - 1].dateKey);
+        setSelectedDayKey((prev) =>
+          prev && daysData.some((d) => d.dateKey === prev)
+            ? prev
+            : daysData[daysData.length - 1].dateKey
+        );
       }
     })();
     return () => {
       active = false;
     };
-  }, [statsRevision]);
+  }, [focusRefreshTick, statsRevision]);
 
   const topPadding = Platform.OS === 'web' ? Spacing.six + 24 : safeInsets.top + Spacing.two;
   const bottomPadding = safeInsets.bottom + BottomTabInset + Spacing.four;
@@ -84,7 +96,7 @@ export default function StatsScreen() {
         style: 'destructive',
         onPress: async () => {
           await clearAllSessionLogs();
-          bumpStatsRevision();
+          await markSessionsCleared();
         },
       },
     ]);

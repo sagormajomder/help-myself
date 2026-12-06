@@ -1,4 +1,3 @@
-import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import React, { type ComponentRef, useCallback, useRef, useState } from 'react';
@@ -16,6 +15,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AlarmModal } from '@/components/alarm-modal';
+import { PermissionsCard } from '@/components/permissions-card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { TimerRing } from '@/components/timer-ring';
@@ -30,6 +30,7 @@ import { useAuthSync } from '@/context/auth-sync-context';
 import { useFocus } from '@/context/focus-context';
 import { useResolvedColorScheme, useTheme } from '@/hooks/use-theme';
 import { formatCompactDurationText } from '@/i18n/translations';
+import { triggerTapHaptic } from '@/utils/haptics';
 import {
   findSlotAtTime,
   formatClockTime,
@@ -38,12 +39,6 @@ import {
 
 const INDIVIDUAL_PRESETS = [5, 10, 15, 25, 30, 45, 60];
 const INDIVIDUAL_CHIP_KEY = '__individual__';
-
-function triggerTapHaptic() {
-  if (Platform.OS !== 'web') {
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
-  }
-}
 
 export default function TodayScreen() {
   const safeInsets = useSafeAreaInsets();
@@ -72,6 +67,9 @@ export default function TodayScreen() {
     completedCyclesToday,
     nextAlarmAt,
     activeAlarm,
+    notificationsGranted,
+    refreshPermissions,
+    requestNotificationsWithSync,
     setTimerMode,
     setIndividualDuration,
     startIndividualTimer,
@@ -90,6 +88,7 @@ export default function TodayScreen() {
   } = useFocus();
 
   const [durationDraft, setDurationDraft] = useState<string | null>(null);
+  const [showAllSlots, setShowAllSlots] = useState(false);
   const durationText = durationDraft ?? String(individualTimer.durationMinutes);
 
   const mainScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -101,11 +100,12 @@ export default function TodayScreen() {
   useFocusEffect(
     useCallback(() => {
       if (!ready) return;
+      void refreshPermissions();
       const frameId = requestAnimationFrame(() => {
         profileScrollRef.current?.scrollTo({ x: 0, animated: true });
       });
       return () => cancelAnimationFrame(frameId);
-    }, [ready])
+    }, [ready, refreshPermissions])
   );
 
   const recordChipLayout = (key: string, event: LayoutChangeEvent) => {
@@ -154,6 +154,26 @@ export default function TodayScreen() {
     }
   };
 
+  const promptAndStart = (onProceed: () => void) => {
+    if (Platform.OS === 'web' || notificationsGranted) {
+      onProceed();
+      return;
+    }
+    Alert.alert(t.today.permissionPromptTitle, t.today.permissionPromptBody, [
+      { text: t.common.cancel, style: 'cancel' },
+      {
+        text: t.today.permissionPromptContinue,
+        onPress: onProceed,
+      },
+      {
+        text: t.today.permissionPromptAllow,
+        onPress: () => {
+          void requestNotificationsWithSync(true).finally(onProceed);
+        },
+      },
+    ]);
+  };
+
   const handleStartIndividual = () => {
     const parsed = Number.parseInt(durationText, 10);
     if (!Number.isFinite(parsed) || parsed < 1 || parsed > 720) {
@@ -161,8 +181,17 @@ export default function TodayScreen() {
       return;
     }
     triggerTapHaptic();
-    setDurationDraft(null);
-    void startIndividualTimer(parsed);
+    promptAndStart(() => {
+      setDurationDraft(null);
+      void startIndividualTimer(parsed);
+    });
+  };
+
+  const handleStartProfileFocus = () => {
+    triggerTapHaptic();
+    promptAndStart(() => {
+      void startFocus();
+    });
   };
 
   let phaseLabel = t.phases[phase];
@@ -503,6 +532,9 @@ export default function TodayScreen() {
               </View>
             )}
 
+          {/* Inline Permission Warning right above Primary Controls */}
+          <PermissionsCard variant="inline" />
+
           {/* Primary Controls */}
           {timerMode === 'individual' ? (
             <View style={styles.controlsWrap}>
@@ -710,10 +742,7 @@ export default function TodayScreen() {
                       { backgroundColor: theme.primary },
                       pressed && styles.pressed,
                     ]}
-                    onPress={() => {
-                      triggerTapHaptic();
-                      void startFocus();
-                    }}>
+                    onPress={handleStartProfileFocus}>
                     <SymbolView
                       name={{ ios: 'play.fill', android: 'play_arrow', web: 'play_arrow' }}
                       size={18}
@@ -1111,7 +1140,7 @@ export default function TodayScreen() {
             <View style={styles.timelineSection}>
               <ThemedText type="smallBold">{t.today.timelineTitle}</ThemedText>
               <View style={styles.timelineList}>
-                {slots.slice(0, 24).map((slot) => {
+                {(showAllSlots ? slots : slots.slice(0, 24)).map((slot) => {
                   const isCurrent =
                     currentSlot?.index === slot.index &&
                     phase !== 'outside_range' &&
@@ -1190,6 +1219,21 @@ export default function TodayScreen() {
                   );
                 })}
               </View>
+              {slots.length > 24 && (
+                <Pressable
+                  onPress={() => setShowAllSlots((prev) => !prev)}
+                  style={({ pressed }) => [
+                    styles.showAllBtn,
+                    cardStyle,
+                    pressed && styles.pressed,
+                  ]}>
+                  <ThemedText style={[styles.secondaryBtnText, { color: theme.primary }]}>
+                    {showAllSlots
+                      ? t.today.showFewerSlots
+                      : t.today.showAllSlots.replace('{count}', String(slots.length))}
+                  </ThemedText>
+                </Pressable>
+              )}
             </View>
           )}
         </View>
@@ -1413,5 +1457,12 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.78,
+  },
+  showAllBtn: {
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    borderRadius: Radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

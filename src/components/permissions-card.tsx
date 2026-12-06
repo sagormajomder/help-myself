@@ -6,12 +6,12 @@ import { ThemedText } from '@/components/themed-text';
 import { getCardStyle, Radius } from '@/constants/theme';
 import { useFocus } from '@/context/focus-context';
 import { useResolvedColorScheme, useTheme } from '@/hooks/use-theme';
-import {
-  requestExactAlarmPermission,
-  requestNotificationPermission,
-} from '@/services/notification-service';
 
-export function PermissionsCard() {
+interface PermissionsCardProps {
+  variant?: 'settings' | 'inline';
+}
+
+export function PermissionsCard({ variant = 'settings' }: PermissionsCardProps) {
   const theme = useTheme();
   const scheme = useResolvedColorScheme();
   const {
@@ -19,8 +19,8 @@ export function PermissionsCard() {
     notificationsGranted,
     exactAlarmGranted,
     hasMissingPermissions,
-    setNotificationsGrantedState,
-    setExactAlarmGrantedState,
+    requestNotificationsWithSync,
+    requestExactAlarmWithSync,
   } = useFocus();
 
   if (!hasMissingPermissions) {
@@ -28,15 +28,19 @@ export function PermissionsCard() {
   }
 
   const cardStyle = getCardStyle(scheme);
+  const showNotifRow = !notificationsGranted;
+  const showExactRow = Platform.OS === 'android' && !exactAlarmGranted;
+
+  if (!showNotifRow && !showExactRow) {
+    return null;
+  }
 
   const handleRequestNotifications = async () => {
-    const granted = await requestNotificationPermission();
-    setNotificationsGrantedState(granted);
+    await requestNotificationsWithSync(true);
   };
 
   const handleRequestExactAlarm = async () => {
-    const result = await requestExactAlarmPermission();
-    setExactAlarmGrantedState(result.granted);
+    const result = await requestExactAlarmWithSync();
     if (!result.granted && (result.reason === 'not_declared' || result.reason === 'error')) {
       const message =
         result.reason === 'not_declared'
@@ -52,8 +56,70 @@ export function PermissionsCard() {
     }
   };
 
+  if (variant === 'inline') {
+    return (
+      <View
+        style={[
+          styles.inlineCard,
+          {
+            backgroundColor: theme.warningSoft,
+            borderColor: theme.warning + '45',
+          },
+        ]}>
+        <View style={styles.inlineHeader}>
+          <SymbolView
+            name={{ ios: 'exclamationmark.triangle.fill', android: 'warning', web: 'warning' }}
+            size={15}
+            tintColor={theme.warning}
+          />
+          <ThemedText
+            type="smallBold"
+            style={[styles.inlineTitle, { color: theme.warning }]}
+            numberOfLines={2}>
+            {t.schedule.inlinePermissionWarn}
+          </ThemedText>
+        </View>
+
+        {showNotifRow && (
+          <View style={styles.row}>
+            <ThemedText type="small" style={styles.rowText}>
+              {t.schedule.notificationsMissing}
+            </ThemedText>
+            <Pressable
+              style={[styles.btn, { backgroundColor: theme.primary }]}
+              onPress={() => void handleRequestNotifications()}>
+              <ThemedText style={styles.btnText} numberOfLines={1}>
+                {t.schedule.requestPermission}
+              </ThemedText>
+            </Pressable>
+          </View>
+        )}
+
+        {showExactRow && (
+          <View style={styles.row}>
+            <ThemedText type="small" style={styles.rowText}>
+              {t.schedule.exactAlarmMissing}
+            </ThemedText>
+            <Pressable
+              style={[styles.btn, { backgroundColor: theme.primary }]}
+              onPress={() => void handleRequestExactAlarm()}>
+              <ThemedText style={styles.btnText} numberOfLines={1}>
+                {t.schedule.requestPermission}
+              </ThemedText>
+            </Pressable>
+          </View>
+        )}
+      </View>
+    );
+  }
+
   return (
-    <View style={[styles.card, cardStyle]}>
+    <View
+      style={[
+        styles.card,
+        cardStyle,
+        { borderColor: theme.warning + '55' },
+      ]}>
       <View style={styles.headerRow}>
         <View style={[styles.iconBox, { backgroundColor: theme.warningSoft }]}>
           <SymbolView
@@ -67,11 +133,11 @@ export function PermissionsCard() {
         </ThemedText>
       </View>
 
-      <View style={styles.row}>
-        <ThemedText type="small" style={styles.rowText}>
-          {notificationsGranted ? t.schedule.notificationsOk : t.schedule.notificationsMissing}
-        </ThemedText>
-        {!notificationsGranted && (
+      {showNotifRow && (
+        <View style={styles.row}>
+          <ThemedText type="small" style={styles.rowText}>
+            {t.schedule.notificationsMissing}
+          </ThemedText>
           <Pressable
             style={[styles.btn, { backgroundColor: theme.primary }]}
             onPress={() => void handleRequestNotifications()}>
@@ -79,32 +145,73 @@ export function PermissionsCard() {
               {t.schedule.requestPermission}
             </ThemedText>
           </Pressable>
-        )}
-      </View>
-
-      {Platform.OS === 'android' && (
-        <View style={styles.row}>
-          <ThemedText type="small" style={styles.rowText}>
-            {exactAlarmGranted ? t.schedule.exactAlarmOk : t.schedule.exactAlarmMissing}
-          </ThemedText>
-          {!exactAlarmGranted && (
-            <Pressable
-              style={[styles.btn, { backgroundColor: theme.primary }]}
-              onPress={() => void handleRequestExactAlarm()}>
-              <ThemedText style={styles.btnText} numberOfLines={1}>
-                {t.schedule.requestPermission}
-              </ThemedText>
-            </Pressable>
-          )}
         </View>
       )}
 
-      <View style={[styles.tipBox, { backgroundColor: theme.surfaceElevated }]}>
-        <ThemedText type="smallBold">{t.schedule.batteryTipTitle}</ThemedText>
-        <ThemedText type="small" themeColor="textSecondary">
-          {t.schedule.batteryTipBody}
+      {showExactRow && (
+        <View style={styles.row}>
+          <ThemedText type="small" style={styles.rowText}>
+            {t.schedule.exactAlarmMissing}
+          </ThemedText>
+          <Pressable
+            style={[styles.btn, { backgroundColor: theme.primary }]}
+            onPress={() => void handleRequestExactAlarm()}>
+            <ThemedText style={styles.btnText} numberOfLines={1}>
+              {t.schedule.requestPermission}
+            </ThemedText>
+          </Pressable>
+        </View>
+      )}
+    </View>
+  );
+}
+
+export function BatteryTipCard() {
+  const theme = useTheme();
+  const scheme = useResolvedColorScheme();
+  const { t } = useFocus();
+
+  if (Platform.OS !== 'android') {
+    return null;
+  }
+
+  const cardStyle = getCardStyle(scheme);
+
+  return (
+    <View style={[styles.card, cardStyle]}>
+      <View style={styles.headerRow}>
+        <View style={[styles.iconBox, { backgroundColor: theme.tealSoft }]}>
+          <SymbolView
+            name={{ ios: 'battery.100', android: 'battery_charging_full', web: 'battery_charging_full' }}
+            size={16}
+            tintColor={theme.teal}
+          />
+        </View>
+        <ThemedText type="smallBold" style={styles.headerTitle} numberOfLines={1}>
+          {t.schedule.batteryTipTitle}
         </ThemedText>
       </View>
+
+      <ThemedText type="small" themeColor="textSecondary">
+        {t.schedule.batteryTipBody}
+      </ThemedText>
+
+      <Pressable
+        onPress={() => void Linking.openSettings()}
+        style={({ pressed }) => [
+          styles.settingsLinkBtn,
+          { backgroundColor: theme.surfaceElevated },
+          pressed && { opacity: 0.75 },
+        ]}>
+        <SymbolView
+          name={{ ios: 'gearshape.fill', android: 'settings', web: 'settings' }}
+          size={14}
+          tintColor={theme.primary}
+        />
+        <ThemedText style={[styles.settingsLinkText, { color: theme.primary }]} numberOfLines={1}>
+          {t.schedule.openAppInfo}
+        </ThemedText>
+      </Pressable>
     </View>
   );
 }
@@ -114,6 +221,21 @@ const styles = StyleSheet.create({
     borderRadius: Radius.lg,
     padding: 16,
     gap: 12,
+  },
+  inlineCard: {
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    padding: 12,
+    gap: 8,
+  },
+  inlineHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  inlineTitle: {
+    flex: 1,
+    fontSize: 13,
   },
   headerRow: {
     flexDirection: 'row',
@@ -151,9 +273,17 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontSize: 12,
   },
-  tipBox: {
+  settingsLinkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
     borderRadius: Radius.md,
-    padding: 12,
-    gap: 4,
+  },
+  settingsLinkText: {
+    fontSize: 13,
+    fontWeight: '700',
   },
 });
