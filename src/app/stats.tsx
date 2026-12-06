@@ -10,7 +10,6 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { SettingsButton } from '@/components/settings-button';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import {
@@ -121,7 +120,6 @@ export default function StatsScreen() {
                   </ThemedText>
                 </Pressable>
               )}
-              <SettingsButton />
             </View>
           </View>
 

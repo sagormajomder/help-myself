@@ -16,7 +16,6 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PermissionsCard } from '@/components/permissions-card';
-import { SettingsButton } from '@/components/settings-button';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import {
@@ -201,7 +200,6 @@ export default function ScheduleScreen() {
               minimumFontScale={0.82}>
               {t.schedule.title}
             </ThemedText>
-            <SettingsButton />
           </View>
 
           {/* Live Schedule Summary Banner */}

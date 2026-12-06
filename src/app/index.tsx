@@ -16,7 +16,6 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AlarmModal } from '@/components/alarm-modal';
-import { SettingsButton } from '@/components/settings-button';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { TimerRing } from '@/components/timer-ring';
@@ -73,7 +72,6 @@ export default function TodayScreen() {
     completedCyclesToday,
     nextAlarmAt,
     activeAlarm,
-    openSettingsModal,
     setTimerMode,
     setIndividualDuration,
     startIndividualTimer,
@@ -266,7 +264,7 @@ export default function TodayScreen() {
               </ThemedText>
               <View style={styles.headerActions}>
                 <Pressable
-                  onPress={openSettingsModal}
+                  onPress={() => router.navigate('/settings')}
                   style={({ pressed }) => [
                     styles.syncPill,
                     { backgroundColor: syncBadgeBg, borderColor: theme.border },
@@ -287,7 +285,6 @@ export default function TodayScreen() {
                     {syncBadgeLabel}
                   </ThemedText>
                 </Pressable>
-                <SettingsButton />
               </View>
             </View>
             <ThemedText

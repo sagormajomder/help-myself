@@ -6,6 +6,7 @@ export interface TranslationStrings {
     today: string;
     schedule: string;
     stats: string;
+    settings: string;
   };
   phases: {
     inactive: string;
@@ -258,6 +259,7 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       today: 'আজকে',
       schedule: 'শিডিউল',
       stats: 'পরিসংখ্যান',
+      settings: 'সেটিংস',
     },
     phases: {
       inactive: 'শুরু হয়নি',
@@ -520,6 +522,7 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       today: 'Today',
       schedule: 'Schedule',
       stats: 'Stats',
+      settings: 'Settings',
     },
     phases: {
       inactive: 'Not Started',

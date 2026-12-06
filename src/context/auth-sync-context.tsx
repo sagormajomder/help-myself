@@ -122,7 +122,6 @@ export function AuthSyncProvider({ children }: { children: React.ReactNode }) {
     localMutationVersion,
     deletedProfileIds,
     settingsUpdatedAt,
-    closeSettingsModal,
     notifyDataMutated,
     applyExternalSnapshot,
   } = useFocus();
@@ -576,7 +575,6 @@ export function AuthSyncProvider({ children }: { children: React.ReactNode }) {
 
       if (hasLocalCustom) {
         setNeedsReconnect(false);
-        closeSettingsModal();
         setPendingConflict({
           user,
           remotePayload,
@@ -616,7 +614,7 @@ export function AuthSyncProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setAuthBusy(false);
     }
-  }, [applyExternalSnapshot, buildLocalPayload, closeSettingsModal, persistAuth]);
+  }, [applyExternalSnapshot, buildLocalPayload, persistAuth]);
 
   const reconnectGoogleAccount = useCallback(async (): Promise<GoogleSignInOutcome> => {
     return signInWithGoogleAccount();

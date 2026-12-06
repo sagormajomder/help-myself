@@ -85,12 +85,9 @@ interface FocusContextValue {
   nextAlarmAt: number | null;
   activeAlarm: AlarmEvent | null;
   statsRevision: number;
-  settingsModalVisible: boolean;
   notificationsGranted: boolean;
   exactAlarmGranted: boolean;
   hasMissingPermissions: boolean;
-  openSettingsModal: () => void;
-  closeSettingsModal: () => void;
   setNotificationsGrantedState: (granted: boolean) => void;
   setExactAlarmGrantedState: (granted: boolean) => void;
   refreshPermissions: () => Promise<void>;
@@ -316,7 +313,6 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
   );
   const [activeAlarm, setActiveAlarm] = useState<AlarmEvent | null>(null);
   const [statsRevision, setStatsRevision] = useState(0);
-  const [settingsModalVisible, setSettingsModalVisible] = useState(false);
   const [notificationsGranted, setNotificationsGranted] = useState(true);
   const [exactAlarmGranted, setExactAlarmGranted] = useState(true);
   const [localMutationVersion, setLocalMutationVersion] = useState(0);
@@ -1634,15 +1630,6 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
     [applyNewProfilesAndResync, setThemeMode]
   );
 
-  const openSettingsModal = useCallback(() => {
-    void refreshPermissions();
-    setSettingsModalVisible(true);
-  }, [refreshPermissions]);
-
-  const closeSettingsModal = useCallback(() => {
-    setSettingsModalVisible(false);
-  }, []);
-
   const hasMissingPermissions =
     Platform.OS !== 'web' &&
     (!notificationsGranted || (Platform.OS === 'android' && !exactAlarmGranted));
@@ -1741,12 +1728,9 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
     nextAlarmAt,
     activeAlarm,
     statsRevision,
-    settingsModalVisible,
     notificationsGranted,
     exactAlarmGranted,
     hasMissingPermissions,
-    openSettingsModal,
-    closeSettingsModal,
     setNotificationsGrantedState: setNotificationsGranted,
     setExactAlarmGrantedState: setExactAlarmGranted,
     refreshPermissions,

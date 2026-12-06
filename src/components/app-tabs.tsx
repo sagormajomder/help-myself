@@ -37,6 +37,14 @@ export default function AppTabs() {
           md="bar_chart"
         />
       </NativeTabs.Trigger>
+
+      <NativeTabs.Trigger name="settings">
+        <NativeTabs.Trigger.Label>{t.tabs.settings}</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon
+          sf={{ default: 'gearshape', selected: 'gearshape.fill' }}
+          md="settings"
+        />
+      </NativeTabs.Trigger>
     </NativeTabs>
   );
 }

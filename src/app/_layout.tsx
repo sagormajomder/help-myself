@@ -5,7 +5,6 @@ import React, { useMemo } from 'react';
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import AppTabs from '@/components/app-tabs';
 import { AuthGateOverlay } from '@/components/auth-gate-screen';
-import { SettingsModal } from '@/components/settings-modal';
 import { AuthSyncProvider } from '@/context/auth-sync-context';
 import { FocusProvider } from '@/context/focus-context';
 import { ThemePreferenceProvider, useThemePreference } from '@/context/theme-context';
@@ -37,7 +36,6 @@ function RootNavigatorShell() {
         <AuthSyncProvider>
           <AnimatedSplashOverlay />
           <AppTabs />
-          <SettingsModal />
           <AuthGateOverlay />
         </AuthSyncProvider>
       </FocusProvider>
