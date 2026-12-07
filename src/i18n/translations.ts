@@ -20,6 +20,9 @@ export interface TranslationStrings {
   };
   today: {
     timeRange: string;
+    durationHeader: string;
+    durationReady: string;
+    durationAnytime: string;
     todayTotalFocus: string;
     cyclesCompleted: string;
     nextAlarmAt: string;
@@ -85,6 +88,16 @@ export interface TranslationStrings {
     discardConfirmTitle: string;
     discardConfirmBody: string;
     discardConfirmAction: string;
+    scheduleModeTitle: string;
+    modeTimeRange: string;
+    modeDuration: string;
+    durationSessionTitle: string;
+    durationHoursLabel: string;
+    durationMinutesLabel: string;
+    durationNoScheduleHint: string;
+    summaryNetFocus: string;
+    summaryWithBreaks: string;
+    durationValidationError: string;
     timeRangeTitle: string;
     startTime: string;
     endTime: string;
@@ -237,13 +250,22 @@ export interface TranslationStrings {
     individualNoteChip: string;
     schedulePreviewDays: string;
     schedulePreviewModes: string;
+    scheduleChipAuto: string;
+    scheduleChipManual: string;
+    scheduleChipOvernight: string;
+    scheduleChipAutoDesc: string;
+    scheduleChipManualDesc: string;
+    scheduleChipOvernightDesc: string;
     statsPreviewToday: string;
     statsPreviewStreak: string;
     statsPreviewChart: string;
+    statsHintTapBar: string;
+    statsOfflineBadge: string;
     permissionSlideTitle: string;
     permissionGrantedBadge: string;
     permissionNeededBadge: string;
     grantExactAlarmBtn: string;
+    webPermNote: string;
     previewAlarmBtn: string;
     previewAlarmPlaying: string;
     previewVoiceSampleEn: string;
@@ -255,6 +277,7 @@ export interface TranslationStrings {
     stepAlarms: string;
     stepStats: string;
     stepSync: string;
+    prevStep: string;
     nextStep: string;
     starterNote: string;
     guideOpenBtn: string;
@@ -311,6 +334,9 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
     },
     today: {
       timeRange: 'সময়সীমা',
+      durationHeader: 'মোট ফোকাস',
+      durationReady: '{duration} সেশন প্রস্তুত · যেকোনো সময় শুরু করুন',
+      durationAnytime: 'যেকোনো সময়',
       todayTotalFocus: 'আজ মোট ফোকাস',
       cyclesCompleted: 'সম্পন্ন সাইকেল',
       nextAlarmAt: 'অ্যালার্ম',
@@ -375,8 +401,21 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       unsavedDashboardHint: 'সেভ না করা পর্যন্ত ড্যাশবোর্ডে দেখাবে না।',
       discardDraft: 'বাতিল করুন',
       discardConfirmTitle: 'অসংরক্ষিত পরিবর্তন বাতিল করবেন?',
-      discardConfirmBody: 'আপনার সেভ না করা প্রোফাইল বা পরিবর্তনগুলো মুছে যাবে।',
+      discardConfirmBody:
+        'আপনার সেভ না করা প্রোফাইল বা পরিবর্তনগুলো মুছে যাবে।',
       discardConfirmAction: 'বাতিল করুন',
+      scheduleModeTitle: 'প্রোফাইলের ধরন',
+      modeTimeRange: 'দৈনিক সময়সীমা',
+      modeDuration: 'মোট সময় (Duration)',
+      durationSessionTitle: 'মোট নিট ফোকাস সময়',
+      durationHoursLabel: 'ঘণ্টা',
+      durationMinutesLabel: 'মিনিট',
+      durationNoScheduleHint:
+        'নির্দিষ্ট ঘড়ির সময় বা সপ্তাহের দিনের বাধা নেই — যেকোনো সময় শুরু করতে পারবেন। প্রতি ফোকাস সাইকেল পর বিরতি আলাদাভাবে যোগ হবে।',
+      summaryNetFocus: 'মোট নিট ফোকাস',
+      summaryWithBreaks: 'বিরতিসহ মোট ও সাইকেল',
+      durationValidationError:
+        'সঠিক মোট ফোকাস সময় (১ মিনিট – ২৪ ঘণ্টা), ফোকাস ও বিরতির সময় দিন।',
       timeRangeTitle: 'দৈনিক সময়সীমা',
       startTime: 'শুরু',
       endTime: 'শেষ',
@@ -390,10 +429,12 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       settingsTitle: 'অ্যাপ সেটিংস',
       languageLabel: 'ভাষা (Language)',
       autoContinueLabel: 'অটো-কন্টিনিউ মোড',
-      autoContinueDesc: 'অন থাকলে রেস্ট শেষে অটো পরের ফোকাস শুরু হবে; অফ থাকলে আপনি বাটন চাপলে শুরু হবে।',
+      autoContinueDesc:
+        'অন থাকলে রেস্ট শেষে অটো পরের ফোকাস শুরু হবে; অফ থাকলে আপনি বাটন চাপলে শুরু হবে।',
       soundLabel: 'অ্যালার্ম সাউন্ড',
       voiceLabel: 'ভয়েস অ্যানাউন্সমেন্ট',
-      voiceDesc: 'অ্যাপ খোলা থাকলে মুখে বলে দেবে, আর লকড থাকলে নোটিফিকেশন ভয়েস ক্লিপ বাজবে।',
+      voiceDesc:
+        'অ্যাপ খোলা থাকলে মুখে বলে দেবে, আর লকড থাকলে নোটিফিকেশন ভয়েস ক্লিপ বাজবে।',
       vibrationLabel: 'ভাইব্রেশন',
       saveButton: 'সেভ করুন',
       saveAndStartButton: 'সেভ ও শুরু করুন',
@@ -411,8 +452,10 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       batteryTipBody:
         'Xiaomi, Samsung বা OnePlus ফোনে ঠিক সময়ে অ্যালার্ম পেতে App Info -> Battery-তে "Unrestricted" সিলেক্ট করুন।',
       openAppInfo: 'App Info খুলুন',
-      inlinePermissionWarn: 'সময়মতো অ্যালার্ম পেতে অনুগ্রহ করে বাকি পারমিশন দিন:',
-      validationError: 'শুরু ও শেষের সময় এবং ফোকাস মিনিট সঠিকভাবে দিন (ফোকাস >= ১ মিনিট)।',
+      inlinePermissionWarn:
+        'সময়মতো অ্যালার্ম পেতে অনুগ্রহ করে বাকি পারমিশন দিন:',
+      validationError:
+        'শুরু ও শেষের সময় এবং ফোকাস মিনিট সঠিকভাবে দিন (ফোকাস >= ১ মিনিট)।',
       done: 'সম্পন্ন',
       appearanceTitle: 'অ্যাপিয়ারেন্স ও ভাষা',
       focusAlarmsTitle: 'ফোকাস ও অ্যালার্ম',
@@ -428,7 +471,8 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       daysUnit: 'দিন',
       last7Days: 'শেষ ৭ দিন',
       recentSessions: 'সাম্প্রতিক ফোকাস সেশন',
-      emptyHistory: 'এখনো কোনো ফোকাস সেশন সম্পন্ন হয়নি। প্রথম সাইকেল শেষ হলে এখানে দেখা যাবে!',
+      emptyHistory:
+        'এখনো কোনো ফোকাস সেশন সম্পন্ন হয়নি। প্রথম সাইকেল শেষ হলে এখানে দেখা যাবে!',
       clearHistory: 'হিস্ট্রি মুছুন',
       clearConfirmBody: 'আপনার সব ফোকাস সেশন হিস্ট্রি মুছে ফেলা হবে।',
       cyclesWord: 'সাইকেল',
@@ -462,17 +506,22 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       welcomeSubtitle:
         'ফোকাস রুটিন তৈরি করুন, ব্যাকগ্রাউন্ড অ্যালার্ম পান এবং আপনার অগ্রগতি নিরাপদে রাখুন।',
       featureSyncTitle: 'Google অ্যাকাউন্টে অটো সেভ',
-      featureSyncDesc: 'প্রোফাইল, সেটিংস ও ফোকাস হিস্ট্রি স্বয়ংক্রিয়ভাবে Google-এ ব্যাকআপ থাকবে।',
+      featureSyncDesc:
+        'প্রোফাইল, সেটিংস ও ফোকাস হিস্ট্রি স্বয়ংক্রিয়ভাবে Google-এ ব্যাকআপ থাকবে।',
       featureBackupTitle: 'সহজ এক্সপোর্ট ও ইমপোর্ট',
-      featureBackupDesc: 'যেকোনো সময় একটি JSON ফাইল হিসেবে ডেটা সংরক্ষণ বা পুনরুদ্ধার করুন।',
+      featureBackupDesc:
+        'যেকোনো সময় একটি JSON ফাইল হিসেবে ডেটা সংরক্ষণ বা পুনরুদ্ধার করুন।',
       featureOfflineTitle: 'গেস্ট মোডে অফলাইন ব্যবহার',
-      featureOfflineDesc: 'লগইন ছাড়াই সব ফিচার ব্যবহার করুন; পরে সেটিংস থেকে Google যুক্ত করুন।',
+      featureOfflineDesc:
+        'লগইন ছাড়াই সব ফিচার ব্যবহার করুন; পরে সেটিংস থেকে Google যুক্ত করুন।',
       continueGoogle: 'Google দিয়ে চালিয়ে যান',
       continueGuest: 'গেস্ট হিসেবে চালিয়ে যান',
-      guestNote: 'পরে যেকোনো সময় সেটিংস থেকে Google অ্যাকাউন্ট যুক্ত করতে পারবেন।',
+      guestNote:
+        'অ্যাকাউন্ট ছাড়াই শুরু করুন — চাইলে পরে সেটিংস থেকে Google ব্যাকআপ চালু করতে পারবেন।',
       accountSectionTitle: 'অ্যাকাউন্ট ও সিঙ্ক',
       guestTitle: 'গেস্ট মোড',
-      guestDesc: 'ডেটা শুধুমাত্র এই ডিভাইসে সংরক্ষিত আছে। অটো ব্যাকআপের জন্য Google লগইন করুন।',
+      guestDesc:
+        'ডেটা শুধুমাত্র এই ডিভাইসে সংরক্ষিত আছে। অটো ব্যাকআপের জন্য Google লগইন করুন।',
       guestBadge: 'গেস্ট',
       syncedBadge: 'সিঙ্কড',
       syncingBadge: 'সিঙ্ক হচ্ছে…',
@@ -509,7 +558,7 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
         'নেটিভ Google ক্লাউড সিঙ্ক Android/iOS ডেভেলপমেন্ট বিল্ডে কাজ করে। ওয়েবে JSON এক্সপোর্ট/ইমপোর্ট ব্যবহার করুন।',
       configMissingTitle: 'Google OAuth কনফিগারেশন প্রয়োজন',
       configMissingBody:
-        'Google Sign-In চালু করতে .env ফাইলে EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID সেট করুন।',
+        'Google Sign-In চালু করতে app.json বা .env ফাইলে OAuth Client ID সেট করুন।',
       signInFailed: 'Google সাইন-ইন সম্পন্ন করা যায়নি।',
       conflictTitle: 'আগের Google ব্যাকআপ পাওয়া গেছে',
       conflictBody:
@@ -541,21 +590,37 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       rhythmPomodoro: '২৫/৫ পোমোডোরো',
       rhythmStudy: '৪৫/১০ ডিপ স্টাডি',
       rhythmOffice: '৬০/৫ অফিস ফোকাস',
-      rhythmSummary: '{focus} মি. ফোকাস · {rest} মি. রেস্ট · দৈনিক ~{cycles} সাইকেল',
+      rhythmSummary:
+        '{focus} মি. ফোকাস · {rest} মি. রেস্ট · দৈনিক ~{cycles} সাইকেল',
       individualNoteChip: 'রেস্ট ছাড়া কুইক টাইমারও ড্যাশবোর্ডে আছে',
       schedulePreviewDays: 'সক্রিয় দিন: রবি – বৃহঃ (অথবা সব দিন)',
       schedulePreviewModes: 'অটো-কন্টিনিউ ↔ ম্যানুয়াল অ্যাকনলেজমেন্ট',
+      scheduleChipAuto: 'অটো',
+      scheduleChipManual: 'ম্যানুয়াল',
+      scheduleChipOvernight: 'ওভারনাইট',
+      scheduleChipAutoDesc:
+        'একটি ধাপ শেষ হলেই স্বয়ংক্রিয়ভাবে পরের ফোকাস বা রেস্ট শুরু হবে।',
+      scheduleChipManualDesc:
+        'ধাপ শেষে অপেক্ষা করবে—আপনি কনফার্ম করলেই পরের সাইকেল শুরু হবে।',
+      scheduleChipOvernightDesc:
+        'রাত পেরোনো শিডিউল সাপোর্ট করে, যেমন রাত ৮:০০ থেকে ভোর ২:০০।',
       statsPreviewToday: 'আজকের ফোকাস',
       statsPreviewStreak: 'টানা স্ট্রিক',
       statsPreviewChart: '৭ দিনের প্রগ্রেস চার্ট ও সেশন লগ',
+      statsHintTapBar: 'যেকোনো দিনে ট্যাপ করে বিস্তারিত দেখুন',
+      statsOfflineBadge: 'অফলাইনে নিরাপদ সেশন হিস্ট্রি',
       permissionSlideTitle: 'অ্যালার্মের জন্য প্রয়োজনীয় পারমিশন',
       permissionGrantedBadge: 'চালু আছে',
       permissionNeededBadge: 'অনুমতি দিন',
       grantExactAlarmBtn: 'Exact Alarm দিন',
+      webPermNote:
+        'ওয়েব ব্রাউজারে ট্যাব খোলা থাকলে সাউন্ড ও ভয়েস প্রিভিউ কাজ করে।',
       previewAlarmBtn: 'সাউন্ড ও ভয়েস টেস্ট করুন',
       previewAlarmPlaying: 'বাজছে…',
-      previewVoiceSampleEn: '25 minutes total focus done. Take a 5 minute rest now.',
-      previewVoiceSampleBn: 'দারুণ! ২৫ মিনিট ফোকাস সম্পন্ন হয়েছে। এখন ৫ মিনিট রেস্ট নাও।',
+      previewVoiceSampleEn:
+        '25 minutes total focus done. Take a 5 minute rest now.',
+      previewVoiceSampleBn:
+        'দারুণ! ২৫ মিনিট ফোকাস সম্পন্ন হয়েছে। এখন ৫ মিনিট রেস্ট নাও।',
       soundToggle: 'সাউন্ড',
       voiceToggle: 'ভয়েস',
       stepFocus: 'রিদম',
@@ -563,6 +628,7 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       stepAlarms: 'অ্যালার্ম',
       stepStats: 'হিসাব',
       stepSync: 'সিঙ্ক',
+      prevStep: 'পেছনে',
       nextStep: 'পরবর্তী',
       starterNote: 'অ্যাপ ওপেন হলে আপনার নির্বাচিত প্রোফাইলটি অ্যাক্টিভ থাকবে।',
       guideOpenBtn: 'অ্যাপ গাইড ও ওয়েলকাম ট্যুর দেখুন',
@@ -623,6 +689,9 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
     },
     today: {
       timeRange: 'Time Range',
+      durationHeader: 'Focus Duration',
+      durationReady: '{duration} session ready · Tap Start Focus anytime',
+      durationAnytime: 'Anytime',
       todayTotalFocus: "Today's Total Focus",
       cyclesCompleted: 'Cycles Completed',
       nextAlarmAt: 'Next Alarm',
@@ -684,11 +753,24 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       unsavedNewBadge: 'New (Unsaved)',
       unsavedChangesBadge: 'Unsaved Changes',
       savedBadge: 'Saved',
-      unsavedDashboardHint: 'Unsaved profiles are hidden from the Dashboard until saved.',
+      unsavedDashboardHint:
+        'Unsaved profiles are hidden from the Dashboard until saved.',
       discardDraft: 'Discard',
       discardConfirmTitle: 'Discard unsaved changes?',
       discardConfirmBody: 'Your unsaved profile or edits will be discarded.',
       discardConfirmAction: 'Discard',
+      scheduleModeTitle: 'Profile Mode',
+      modeTimeRange: 'Daily Schedule',
+      modeDuration: 'Focus Duration',
+      durationSessionTitle: 'Total Net Focus Duration',
+      durationHoursLabel: 'Hours',
+      durationMinutesLabel: 'Minutes',
+      durationNoScheduleHint:
+        'No clock window or weekday restriction — start anytime. Breaks are added between focus cycles so you reach your full net focus.',
+      summaryNetFocus: 'Net Focus',
+      summaryWithBreaks: 'Total & Cycles',
+      durationValidationError:
+        'Please enter a valid total focus duration (1 min – 24h), focus interval, and rest duration.',
       timeRangeTitle: 'Daily Time Range (Local Time)',
       startTime: 'Start',
       endTime: 'End',
@@ -726,7 +808,8 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
         'On Xiaomi, Samsung, or OnePlus phones, set Battery to "Unrestricted" in App Info so alarms are never delayed.',
       openAppInfo: 'Open App Info',
       inlinePermissionWarn: 'Grant missing permissions for on-time alarms:',
-      validationError: 'Please enter valid start/end times and focus duration (>= 1 min).',
+      validationError:
+        'Please enter valid start/end times and focus duration (>= 1 min).',
       done: 'Done',
       appearanceTitle: 'Appearance & Language',
       focusAlarmsTitle: 'Focus & Alarms',
@@ -742,9 +825,11 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       daysUnit: 'days',
       last7Days: 'Last 7 Days Progress',
       recentSessions: 'Recent Focus Sessions',
-      emptyHistory: 'No focus sessions recorded yet. Finish your first cycle to see stats here!',
+      emptyHistory:
+        'No focus sessions recorded yet. Finish your first cycle to see stats here!',
       clearHistory: 'Clear History',
-      clearConfirmBody: 'This will permanently delete all recorded focus session logs on this device.',
+      clearConfirmBody:
+        'This will permanently delete all recorded focus session logs on this device.',
       cyclesWord: 'cycles',
     },
     notifications: {
@@ -776,17 +861,22 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       welcomeSubtitle:
         'Build structured focus routines, get reliable alarms, and keep your progress safe everywhere.',
       featureSyncTitle: 'Auto-Save to Google Account',
-      featureSyncDesc: 'Profiles, preferences, and focus logs stay backed up automatically.',
+      featureSyncDesc:
+        'Profiles, preferences, and focus logs stay backed up automatically.',
       featureBackupTitle: 'Portable Export & Import',
-      featureBackupDesc: 'Back up or move your data anytime using a single JSON file.',
+      featureBackupDesc:
+        'Back up or move your data anytime using a single JSON file.',
       featureOfflineTitle: 'Private Guest Mode',
-      featureOfflineDesc: 'Start offline right away and link Google later from Settings.',
+      featureOfflineDesc:
+        'Start offline right away and link Google later from Settings.',
       continueGoogle: 'Continue with Google',
       continueGuest: 'Continue as Guest',
-      guestNote: 'You can sign in with Google anytime in Settings to back up your data.',
+      guestNote:
+        'No account required — you can link Google anytime in Settings for cloud backup.',
       accountSectionTitle: 'Account & Cloud Sync',
       guestTitle: 'Guest Mode',
-      guestDesc: 'Data is saved on this device only. Sign in with Google to auto-save to the cloud.',
+      guestDesc:
+        'Data is saved on this device only. Sign in with Google to auto-save to the cloud.',
       guestBadge: 'Guest',
       syncedBadge: 'Synced',
       syncingBadge: 'Syncing…',
@@ -808,7 +898,8 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       deleteCloudConfirmAction: 'Delete & Disconnect',
       deleteCloudSuccess:
         'Your Google Drive backup has been deleted and your Google account is disconnected.',
-      deleteCloudOffline: 'An internet connection is required to delete your cloud backup.',
+      deleteCloudOffline:
+        'An internet connection is required to delete your cloud backup.',
       deleteCloudAuthRequired:
         'Please reconnect your Google account first so we can delete the cloud backup.',
       deleteCloudFailed: 'Could not delete the cloud backup.',
@@ -823,7 +914,7 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
         'Native Google Cloud Sync runs on Android/iOS builds. On Web, use JSON Export/Import below.',
       configMissingTitle: 'Google OAuth Setup Required',
       configMissingBody:
-        'Set EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID in your .env file and rebuild to enable Google Sign-In.',
+        'Configure your Google OAuth Client IDs in app.json or .env and rebuild to enable Google Sign-In.',
       signInFailed: 'Could not complete Google Sign-In.',
       conflictTitle: 'Existing Google Backup Found',
       conflictBody:
@@ -850,7 +941,7 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       slideBadge5: '5 · Sync, Backup & Privacy',
       slideTitle5: 'Keep your data safe & private',
       slideDesc5:
-        'Zero ads or trackers. Use offline Guest mode, portable JSON backups, or private Google Drive appDataFolder sync.',
+        'Zero ads or trackers. Use offline Guest mode, portable JSON backups, or private Google Drive sync.',
       rhythmLabel: 'Choose a starter rhythm',
       rhythmPomodoro: '25/5 Pomodoro',
       rhythmStudy: '45/10 Deep Study',
@@ -859,17 +950,32 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       individualNoteChip: 'Also includes a rest-free Individual Timer',
       schedulePreviewDays: 'Active Days: Sun – Thu (or custom weekdays)',
       schedulePreviewModes: 'Auto-Continue ↔ Manual Acknowledgement',
+      scheduleChipAuto: 'Auto',
+      scheduleChipManual: 'Manual',
+      scheduleChipOvernight: 'Overnight',
+      scheduleChipAutoDesc:
+        'Automatically starts the next focus or rest phase as soon as an alarm ends.',
+      scheduleChipManualDesc:
+        'Pauses at phase end until you tap to confirm and begin the next cycle.',
+      scheduleChipOvernightDesc:
+        'Supports late-night windows crossing midnight, like 8:00 PM to 2:00 AM.',
       statsPreviewToday: "Today's Focus",
       statsPreviewStreak: 'Current Streak',
       statsPreviewChart: '7-Day Progress Chart & Session Logs',
+      statsHintTapBar: 'Tap any bar above to inspect daily focus',
+      statsOfflineBadge: '100% Offline Session History',
       permissionSlideTitle: 'Permissions for Reliable Alarms',
       permissionGrantedBadge: 'Granted',
       permissionNeededBadge: 'Required',
       grantExactAlarmBtn: 'Allow Exact Alarm',
+      webPermNote:
+        'On web, sound and voice previews play while this browser tab is active.',
       previewAlarmBtn: 'Test Chime & Voice',
       previewAlarmPlaying: 'Playing…',
-      previewVoiceSampleEn: '25 minutes total focus done. Take a 5 minute rest now.',
-      previewVoiceSampleBn: 'দারুণ! ২৫ মিনিট ফোকাস সম্পন্ন হয়েছে। এখন ৫ মিনিট রেস্ট নাও।',
+      previewVoiceSampleEn:
+        '25 minutes total focus done. Take a 5 minute rest now.',
+      previewVoiceSampleBn:
+        'দারুণ! ২৫ মিনিট ফোকাস সম্পন্ন হয়েছে। এখন ৫ মিনিট রেস্ট নাও।',
       soundToggle: 'Sound',
       voiceToggle: 'Voice',
       stepFocus: 'Rhythm',
@@ -877,8 +983,10 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       stepAlarms: 'Alarms',
       stepStats: 'Stats',
       stepSync: 'Sync',
+      prevStep: 'Back',
       nextStep: 'Next',
-      starterNote: 'Your selected profile will be active as soon as the app opens.',
+      starterNote:
+        'Your selected profile will be active as soon as the app opens.',
       guideOpenBtn: 'App Guide & Welcome Tour',
       guideOpenDesc: 'Review all app features anytime in interactive slides.',
       guideCloseBtn: 'Close Guide',
@@ -911,7 +1019,8 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       importErrorInvalid: 'Please select a valid Help Myself JSON backup file.',
       importErrorRead: 'Could not read the selected file.',
       previewTitle: 'Restore Backup Preview',
-      previewSummary: '{profiles} profiles · {sessions} focus sessions · {date}',
+      previewSummary:
+        '{profiles} profiles · {sessions} focus sessions · {date}',
       mergeOption: 'Merge with Current Data (Recommended)',
       replaceOption: 'Replace All Local Data',
       importSuccess: 'Backup imported successfully!',
@@ -919,7 +1028,10 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
   },
 };
 
-export function formatDurationText(totalMinutes: number, lang: AppLanguage): string {
+export function formatDurationText(
+  totalMinutes: number,
+  lang: AppLanguage,
+): string {
   const safeMinutes = Math.max(0, Math.round(totalMinutes));
   const hours = Math.floor(safeMinutes / 60);
   const mins = safeMinutes % 60;
@@ -947,15 +1059,21 @@ export function normalizeEnglishSpeechText(text: string): string {
         const value = Number(raw);
         const label = value === 1 ? 'hour' : 'hours';
         return nextDigit ? `${raw} ${label} ${nextDigit}` : `${raw} ${label}`;
-      }
+      },
     )
-    .replace(/\b(\d+(?:\.\d+)?)\s*(?:mins?|m)(?![a-zA-Z])/gi, (_, raw: string) => {
-      const value = Number(raw);
-      return `${raw} ${value === 1 ? 'minute' : 'minutes'}`;
-    });
+    .replace(
+      /\b(\d+(?:\.\d+)?)\s*(?:mins?|m)(?![a-zA-Z])/gi,
+      (_, raw: string) => {
+        const value = Number(raw);
+        return `${raw} ${value === 1 ? 'minute' : 'minutes'}`;
+      },
+    );
 }
 
-export function formatCompactDurationText(totalMinutes: number, lang: AppLanguage): string {
+export function formatCompactDurationText(
+  totalMinutes: number,
+  lang: AppLanguage,
+): string {
   const safeMinutes = Math.max(0, Math.round(totalMinutes));
   const hours = Math.floor(safeMinutes / 60);
   const mins = safeMinutes % 60;
@@ -974,7 +1092,7 @@ export function formatCompactDurationText(totalMinutes: number, lang: AppLanguag
 export function buildFocusDoneMessage(
   cumulativeMinutes: number,
   restMinutes: number,
-  lang: AppLanguage
+  lang: AppLanguage,
 ): { title: string; body: string } {
   const totalStr = formatDurationText(cumulativeMinutes, lang);
   const restStr = formatDurationText(restMinutes, lang);
@@ -1004,7 +1122,10 @@ export function buildFocusDoneMessage(
   };
 }
 
-export function buildRestDoneMessage(lang: AppLanguage): { title: string; body: string } {
+export function buildRestDoneMessage(lang: AppLanguage): {
+  title: string;
+  body: string;
+} {
   if (lang === 'bn') {
     return {
       title: 'রেস্ট শেষ! আবার ফোকাস দাও',
@@ -1019,7 +1140,7 @@ export function buildRestDoneMessage(lang: AppLanguage): { title: string; body: 
 
 export function buildRangeDoneMessage(
   totalFocusMinutes: number,
-  lang: AppLanguage
+  lang: AppLanguage,
 ): { title: string; body: string } {
   const totalStr = formatDurationText(totalFocusMinutes, lang);
   if (lang === 'bn') {
@@ -1036,7 +1157,7 @@ export function buildRangeDoneMessage(
 
 export function buildIndividualDoneMessage(
   focusMinutes: number,
-  lang: AppLanguage
+  lang: AppLanguage,
 ): { title: string; body: string } {
   const durStr = formatDurationText(focusMinutes, lang);
   if (lang === 'bn') {

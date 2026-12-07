@@ -35,6 +35,8 @@ import {
   findSlotAtTime,
   formatClockTime,
   formatMinuteOfDay,
+  getDurationProfileTargetFocusMinutes,
+  isDurationProfile,
 } from '@/utils/schedule-calculator';
 
 const INDIVIDUAL_PRESETS = [5, 10, 15, 25, 30, 45, 60];
@@ -209,7 +211,13 @@ export default function TodayScreen() {
       subtitleLabel = t.phases[phase];
     }
   } else if (phase === 'inactive') {
-    if (!isActiveDay) {
+    if (isDurationProfile(activeProfile)) {
+      const targetStr = formatCompactDurationText(
+        getDurationProfileTargetFocusMinutes(activeProfile),
+        settings.language
+      );
+      subtitleLabel = t.today.durationReady.replace('{duration}', targetStr);
+    } else if (!isActiveDay) {
       subtitleLabel = t.today.noActiveDay;
     } else if (findSlotAtTime(slots, nowMs, 0)) {
       subtitleLabel = t.today.readyInRange;
@@ -324,7 +332,9 @@ export default function TodayScreen() {
               minimumFontScale={0.85}>
               {timerMode === 'individual'
                 ? t.today.individualTimer.headerSubtitle
-                : `${t.today.timeRange}: ${formatMinuteOfDay(activeProfile.startMinuteOfDay)} – ${formatMinuteOfDay(activeProfile.endMinuteOfDay)}`}
+                : isDurationProfile(activeProfile)
+                  ? `${t.today.durationHeader}: ${formatCompactDurationText(getDurationProfileTargetFocusMinutes(activeProfile), settings.language)} · ${t.today.durationAnytime}`
+                  : `${t.today.timeRange}: ${formatMinuteOfDay(activeProfile.startMinuteOfDay)} – ${formatMinuteOfDay(activeProfile.endMinuteOfDay)}`}
             </ThemedText>
           </View>
 
@@ -393,7 +403,9 @@ export default function TodayScreen() {
                       { color: selected ? '#FFFFFF' : theme.text },
                     ]}
                     numberOfLines={1}>
-                    {profile.name} · {profile.focusMinutes}/{profile.restMinutes}m
+                    {isDurationProfile(profile)
+                      ? `${profile.name} · ${formatCompactDurationText(getDurationProfileTargetFocusMinutes(profile), settings.language)} · ${profile.focusMinutes}/${profile.restMinutes}m`
+                      : `${profile.name} · ${profile.focusMinutes}/${profile.restMinutes}m`}
                   </ThemedText>
                 </Pressable>
               );
@@ -734,7 +746,7 @@ export default function TodayScreen() {
             </View>
           ) : (
             <View style={styles.controlsWrap}>
-              {phase === 'inactive' && (
+              {(phase === 'inactive' || (phase === 'completed_range' && isDurationProfile(activeProfile))) && (
                 <>
                   <Pressable
                     style={({ pressed }) => [
@@ -756,58 +768,60 @@ export default function TodayScreen() {
                       {t.today.actions.startFocus}
                     </ThemedText>
                   </Pressable>
-                  <View style={styles.controlRow}>
-                    <Pressable
-                      style={({ pressed }) => [
-                        styles.secondaryBtn,
-                        cardStyle,
-                        pressed && styles.pressed,
-                      ]}
-                      onPress={() => router.push('/schedule')}>
-                      <ThemedText
-                        style={[styles.secondaryBtnText, { color: theme.primary }]}
-                        numberOfLines={1}
-                        adjustsFontSizeToFit
-                        minimumFontScale={0.78}>
-                        {t.today.actions.createCustom}
-                      </ThemedText>
-                    </Pressable>
-                    <Pressable
-                      style={({ pressed }) => [
-                        styles.secondaryBtn,
-                        cardStyle,
-                        pressed && styles.pressed,
-                      ]}
-                      onPress={() => void testAlarm()}>
-                      <ThemedText
-                        style={styles.secondaryBtnText}
-                        numberOfLines={1}
-                        adjustsFontSizeToFit
-                        minimumFontScale={0.78}>
-                        {t.today.actions.testAlarm}
-                      </ThemedText>
-                    </Pressable>
-                    {(todayFocusMinutes > 0 || completedCyclesToday > 0) && (
+                  {phase === 'inactive' && (
+                    <View style={styles.controlRow}>
                       <Pressable
                         style={({ pressed }) => [
-                          styles.compactBtn,
+                          styles.secondaryBtn,
                           cardStyle,
                           pressed && styles.pressed,
                         ]}
-                        onPress={() => {
-                          triggerTapHaptic();
-                          void resetDay();
-                        }}>
+                        onPress={() => router.push('/schedule')}>
+                        <ThemedText
+                          style={[styles.secondaryBtnText, { color: theme.primary }]}
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                          minimumFontScale={0.78}>
+                          {t.today.actions.createCustom}
+                        </ThemedText>
+                      </Pressable>
+                      <Pressable
+                        style={({ pressed }) => [
+                          styles.secondaryBtn,
+                          cardStyle,
+                          pressed && styles.pressed,
+                        ]}
+                        onPress={() => void testAlarm()}>
                         <ThemedText
                           style={styles.secondaryBtnText}
                           numberOfLines={1}
                           adjustsFontSizeToFit
                           minimumFontScale={0.78}>
-                          {t.today.actions.resetDay}
+                          {t.today.actions.testAlarm}
                         </ThemedText>
                       </Pressable>
-                    )}
-                  </View>
+                      {(todayFocusMinutes > 0 || completedCyclesToday > 0) && (
+                        <Pressable
+                          style={({ pressed }) => [
+                            styles.compactBtn,
+                            cardStyle,
+                            pressed && styles.pressed,
+                          ]}
+                          onPress={() => {
+                            triggerTapHaptic();
+                            void resetDay();
+                          }}>
+                          <ThemedText
+                            style={styles.secondaryBtnText}
+                            numberOfLines={1}
+                            adjustsFontSizeToFit
+                            minimumFontScale={0.78}>
+                            {t.today.actions.resetDay}
+                          </ThemedText>
+                        </Pressable>
+                      )}
+                    </View>
+                  )}
                 </>
               )}
 

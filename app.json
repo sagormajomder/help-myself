@@ -19,9 +19,7 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "permissions": [
-        "android.permission.SCHEDULE_EXACT_ALARM"
-      ],
+      "permissions": ["android.permission.SCHEDULE_EXACT_ALARM"],
       "package": "com.sagormajomder.helpmyself"
     },
     "web": {
@@ -78,7 +76,8 @@
         }
       ],
       "expo-sharing",
-      "expo-image"
+      "expo-image",
+      "./plugins/with-background-tts"
     ],
     "experiments": {
       "typedRoutes": true,

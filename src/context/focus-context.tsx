@@ -12,10 +12,13 @@ import {
 } from '@/i18n/translations';
 import {
   cancelAllScheduledAlarms,
+  cancelScheduledNotificationById,
   configureForegroundNotificationHandler,
   type ExactAlarmRequestResult,
   getNotificationPermissionStatus,
+  getSlotNotificationId,
   NOTIFICATION_ACTION,
+  presentForegroundCompletionNotification,
   requestExactAlarmPermission,
   requestNotificationPermission,
   scheduleIndividualTimerAlarm,
@@ -62,8 +65,11 @@ import type {
 import {
   buildWindowSchedule,
   findSlotAtTime,
+  getDurationWindowKey,
   getLocalDateKey,
   getWindowKey,
+  isDurationProfile,
+  isDurationWindowKey,
   resolveProfileWindow,
 } from '@/utils/schedule-calculator';
 
@@ -168,6 +174,7 @@ function buildInactiveRuntime(
     completedFocusMinutesToday,
     completedCyclesToday,
     startedByUser: false,
+    sessionStartedAt: null,
   };
 }
 
@@ -177,6 +184,7 @@ function buildStartedRuntime(params: {
   slots: TimelineSlot[];
   windowKey: string;
   nowMs: number;
+  sessionStartedAt?: number | null;
   completedFocusMinutesToday?: number;
   completedCyclesToday?: number;
 }): RuntimeTimerState {
@@ -186,6 +194,7 @@ function buildStartedRuntime(params: {
     slots,
     windowKey,
     nowMs,
+    sessionStartedAt = null,
     completedFocusMinutesToday = 0,
     completedCyclesToday = 0,
   } = params;
@@ -202,6 +211,7 @@ function buildStartedRuntime(params: {
       completedFocusMinutesToday,
       completedCyclesToday,
       startedByUser: true,
+      sessionStartedAt,
     };
   }
 
@@ -218,6 +228,7 @@ function buildStartedRuntime(params: {
       completedFocusMinutesToday,
       completedCyclesToday,
       startedByUser: true,
+      sessionStartedAt,
     };
   }
 
@@ -236,6 +247,7 @@ function buildStartedRuntime(params: {
         completedFocusMinutesToday,
         completedCyclesToday,
         startedByUser: true,
+        sessionStartedAt,
       };
     }
     return {
@@ -249,6 +261,7 @@ function buildStartedRuntime(params: {
       completedFocusMinutesToday,
       completedCyclesToday,
       startedByUser: true,
+      sessionStartedAt,
     };
   }
 
@@ -263,6 +276,7 @@ function buildStartedRuntime(params: {
     completedFocusMinutesToday,
     completedCyclesToday,
     startedByUser: true,
+    sessionStartedAt,
   };
 }
 
@@ -346,9 +360,18 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
     [profiles]
   );
 
+  const activeDurationAnchor =
+    isDurationProfile(activeProfile) &&
+    runtime &&
+    runtime.profileId === activeProfile.id &&
+    runtime.startedByUser &&
+    typeof runtime.sessionStartedAt === 'number'
+      ? runtime.sessionStartedAt
+      : null;
+
   const resolvedWindow = useMemo(
-    () => resolveProfileWindow(activeProfile, nowMs),
-    [activeProfile, nowMs]
+    () => resolveProfileWindow(activeProfile, nowMs, activeDurationAnchor),
+    [activeDurationAnchor, activeProfile, nowMs]
   );
 
   const slots = useMemo(() => {
@@ -361,9 +384,14 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
   }, [activeProfile, resolvedWindow]);
 
   const windowKey = useMemo(() => {
+    if (isDurationProfile(activeProfile)) {
+      return activeDurationAnchor !== null
+        ? getDurationWindowKey(activeProfile.id, activeDurationAnchor)
+        : `${activeProfile.id}:dur:preview`;
+    }
     if (!resolvedWindow) return `${activeProfile.id}:none`;
     return getWindowKey(activeProfile.id, resolvedWindow.windowStartAt);
-  }, [activeProfile.id, resolvedWindow]);
+  }, [activeDurationAnchor, activeProfile, resolvedWindow]);
 
   const syncNotifications = useCallback(
     async (
@@ -429,11 +457,25 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
         hydratedProfiles[0] ??
         DEFAULT_PROFILES[0];
       const now = Date.now();
-      const win = resolveProfileWindow(currentActive, now);
+      const loadedDurationAnchor =
+        isDurationProfile(currentActive) &&
+        loadedRuntime &&
+        loadedRuntime.profileId === currentActive.id &&
+        loadedRuntime.startedByUser &&
+        typeof loadedRuntime.sessionStartedAt === 'number'
+          ? loadedRuntime.sessionStartedAt
+          : null;
+      const win = resolveProfileWindow(currentActive, now, loadedDurationAnchor);
       const winSlots = win
         ? buildWindowSchedule(currentActive, win.windowStartAt, win.windowEndAt).slots
         : [];
-      const wKey = win ? getWindowKey(currentActive.id, win.windowStartAt) : `${currentActive.id}:none`;
+      const wKey = isDurationProfile(currentActive)
+        ? loadedDurationAnchor !== null
+          ? getDurationWindowKey(currentActive.id, loadedDurationAnchor)
+          : `${currentActive.id}:dur:preview`
+        : win
+          ? getWindowKey(currentActive.id, win.windowStartAt)
+          : `${currentActive.id}:none`;
 
       let initialRuntime: RuntimeTimerState;
       if (
@@ -620,8 +662,11 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
     windowKey,
   ]);
 
+  const appStateRef = useRef(AppState.currentState);
+
   const evaluateTick = useCallback(
     (tickNowMs: number) => {
+      if (appStateRef.current !== 'active') return;
       const {
         timerMode: curMode,
         individualTimer: curIndividual,
@@ -677,16 +722,22 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
               setIndividualTimer(nextIndividual);
               void saveIndividualTimerState(nextIndividual);
               void cancelAllScheduledAlarms();
-              void triggerAlarm(
-                {
-                  type: 'individual_complete',
-                  slotIndex: 0,
-                  cumulativeFocusMinutes: curIndividual.durationMinutes,
-                  restMinutes: 0,
-                  triggeredAt: tickNowMs,
-                },
-                curSettings
-              );
+              const event: AlarmEvent = {
+                type: 'individual_complete',
+                slotIndex: 0,
+                cumulativeFocusMinutes: curIndividual.durationMinutes,
+                restMinutes: 0,
+                triggeredAt: tickNowMs,
+              };
+              const isCatchUp = tickNowMs - curIndividual.endAt > 15_000;
+              if (!isCatchUp) {
+                void triggerAlarm(event, curSettings);
+                void presentForegroundCompletionNotification({
+                  event,
+                  settings: curSettings,
+                  showActions: false,
+                });
+              }
             }
           }
           return;
@@ -705,13 +756,19 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
 
       if (!curRuntime || !curWindow) return;
 
-      // Reset runtime to inactive when day/window rolls over
+      // Reset runtime to inactive when day/window rolls over (duration sessions persist until stopped/reset)
       if (curRuntime.windowKey !== curWindowKey) {
-        const next = buildInactiveRuntime(curProfile.id, curWindowKey);
-        setRuntime(next);
-        void saveRuntimeState(next);
-        void syncNotifications(curProfile, curSlots, curSettings, 0, true);
-        return;
+        const keepDurationSession =
+          isDurationProfile(curProfile) &&
+          curRuntime.profileId === curProfile.id &&
+          isDurationWindowKey(curRuntime.windowKey);
+        if (!keepDurationSession) {
+          const next = buildInactiveRuntime(curProfile.id, curWindowKey);
+          setRuntime(next);
+          void saveRuntimeState(next);
+          void syncNotifications(curProfile, curSlots, curSettings, 0, true);
+          return;
+        }
       }
 
       if (isRuntimeHalted(curRuntime) || curSlots.length === 0) {
@@ -754,6 +811,8 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
             });
           }
 
+          const isCatchUp = tickNowMs - (currentSlot.endAt + shift) > 15_000;
+
           if (isFinal) {
             const nextState: RuntimeTimerState = {
               ...curRuntime,
@@ -764,16 +823,21 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
             setRuntime(nextState);
             void saveRuntimeState(nextState);
             void cancelAllScheduledAlarms();
-            void triggerAlarm(
-              {
+            if (!isCatchUp) {
+              const event: AlarmEvent = {
                 type: 'range_complete',
                 slotIndex: currentSlot.index,
                 cumulativeFocusMinutes: completedMinutes,
                 restMinutes: curProfile.restMinutes,
                 triggeredAt: tickNowMs,
-              },
-              curSettings
-            );
+              };
+              void triggerAlarm(event, curSettings);
+              void presentForegroundCompletionNotification({
+                event,
+                settings: curSettings,
+                showActions: false,
+              });
+            }
             return;
           }
 
@@ -790,16 +854,23 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
             setRuntime(nextState);
             void saveRuntimeState(nextState);
             void cancelAllScheduledAlarms();
-            void triggerAlarm(
-              {
-                type: currentSlot.type === 'focus' ? 'focus_complete' : 'rest_complete',
-                slotIndex: currentSlot.index,
-                cumulativeFocusMinutes: completedMinutes,
-                restMinutes: curProfile.restMinutes,
-                triggeredAt: tickNowMs,
-              },
-              curSettings
-            );
+            const event: AlarmEvent = {
+              type: currentSlot.type === 'focus' ? 'focus_complete' : 'rest_complete',
+              slotIndex: currentSlot.index,
+              cumulativeFocusMinutes: completedMinutes,
+              restMinutes: curProfile.restMinutes,
+              triggeredAt: tickNowMs,
+            };
+            if (!isCatchUp) {
+              void triggerAlarm(event, curSettings);
+              void presentForegroundCompletionNotification({
+                event,
+                settings: curSettings,
+                showActions: true,
+              });
+            } else {
+              setActiveAlarm(event);
+            }
             return;
           }
 
@@ -815,16 +886,24 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
             };
             setRuntime(nextState);
             void saveRuntimeState(nextState);
-            void triggerAlarm(
-              {
+            if (!isCatchUp) {
+              const event: AlarmEvent = {
                 type: currentSlot.type === 'focus' ? 'focus_complete' : 'rest_complete',
                 slotIndex: currentSlot.index,
                 cumulativeFocusMinutes: completedMinutes,
                 restMinutes: curProfile.restMinutes,
                 triggeredAt: tickNowMs,
-              },
-              curSettings
-            );
+              };
+              void cancelScheduledNotificationById(
+                getSlotNotificationId(curProfile.id, currentSlot.index)
+              );
+              void triggerAlarm(event, curSettings);
+              void presentForegroundCompletionNotification({
+                event,
+                settings: curSettings,
+                showActions: true,
+              });
+            }
           }
         }
         return;
@@ -856,26 +935,76 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
     [notifyDataMutated, syncNotifications, triggerAlarm]
   );
 
+  const permStateRef = useRef({ notificationsGranted: true, exactAlarmGranted: true });
+  useEffect(() => {
+    permStateRef.current = { notificationsGranted, exactAlarmGranted };
+  }, [notificationsGranted, exactAlarmGranted]);
+
+  const resyncActiveTimerNotifications = useCallback(async () => {
+    const {
+      timerMode: curMode,
+      individualTimer: curIndividual,
+      runtime: curRuntime,
+      activeProfile: curProfile,
+      slots: curSlots,
+      settings: curSettings,
+    } = evalContextRef.current;
+
+    if (curMode === 'individual') {
+      if (curIndividual.status === 'running' && curIndividual.endAt !== null) {
+        await scheduleIndividualTimerAlarm({
+          durationMinutes: curIndividual.durationMinutes,
+          triggerAt: curIndividual.endAt,
+          settings: curSettings,
+        });
+      }
+      return;
+    }
+
+    if (!isRuntimeHalted(curRuntime)) {
+      await syncNotifications(
+        curProfile,
+        curSlots,
+        curSettings,
+        curRuntime?.shiftOffsetMs ?? 0,
+        false
+      );
+    }
+  }, [syncNotifications]);
+
   const refreshPermissions = useCallback(async () => {
+    const prev = permStateRef.current;
     const status = await getNotificationPermissionStatus();
     setNotificationsGranted(status.notificationsGranted);
     setExactAlarmGranted(status.exactAlarmGranted);
-  }, []);
+    if (
+      (!prev.notificationsGranted && status.notificationsGranted) ||
+      (!prev.exactAlarmGranted && status.exactAlarmGranted)
+    ) {
+      await resyncActiveTimerNotifications();
+    }
+  }, [resyncActiveTimerNotifications]);
 
   const requestNotificationsWithSync = useCallback(
     async (openSettingsIfBlocked: boolean = true): Promise<boolean> => {
       const granted = await requestNotificationPermission(openSettingsIfBlocked);
       setNotificationsGranted(granted);
+      if (granted) {
+        await resyncActiveTimerNotifications();
+      }
       return granted;
     },
-    []
+    [resyncActiveTimerNotifications]
   );
 
   const requestExactAlarmWithSync = useCallback(async (): Promise<ExactAlarmRequestResult> => {
     const result = await requestExactAlarmPermission();
     setExactAlarmGranted(result.granted);
+    if (result.granted) {
+      await resyncActiveTimerNotifications();
+    }
     return result;
-  }, []);
+  }, [resyncActiveTimerNotifications]);
 
   const openGuide = useCallback(() => setGuideVisible(true), []);
   const closeGuide = useCallback(() => setGuideVisible(false), []);
@@ -883,12 +1012,15 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
   // Foreground 1-second clock tick & AppState sync
   useEffect(() => {
     if (!ready) return;
+    appStateRef.current = AppState.currentState;
     const interval = setInterval(() => {
+      if (appStateRef.current !== 'active') return;
       const now = Date.now();
       setNowMs(now);
       evaluateTick(now);
     }, 1000);
     const sub = AppState.addEventListener('change', (state) => {
+      appStateRef.current = state;
       if (state === 'active') {
         const now = Date.now();
         setNowMs(now);
@@ -1127,22 +1259,35 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
     setActiveAlarm(null);
     handledSlotsRef.current.clear();
 
+    const now = Date.now();
+    const isDur = isDurationProfile(activeProfile);
+    const startWin = isDur
+      ? resolveProfileWindow(activeProfile, now, now)
+      : resolvedWindow;
+    const startSlots =
+      isDur && startWin
+        ? buildWindowSchedule(activeProfile, startWin.windowStartAt, startWin.windowEndAt).slots
+        : slots;
+    const startWindowKey = isDur
+      ? getDurationWindowKey(activeProfile.id, now)
+      : windowKey;
+    const preserveTotals = !isDur && runtime?.windowKey === startWindowKey;
+
     const next = buildStartedRuntime({
       profile: activeProfile,
-      win: resolvedWindow,
-      slots,
-      windowKey,
-      nowMs: Date.now(),
-      completedFocusMinutesToday:
-        runtime?.windowKey === windowKey ? runtime.completedFocusMinutesToday : 0,
-      completedCyclesToday:
-        runtime?.windowKey === windowKey ? runtime.completedCyclesToday : 0,
+      win: startWin,
+      slots: startSlots,
+      windowKey: startWindowKey,
+      nowMs: now,
+      sessionStartedAt: isDur ? now : null,
+      completedFocusMinutesToday: preserveTotals ? runtime.completedFocusMinutesToday : 0,
+      completedCyclesToday: preserveTotals ? runtime.completedCyclesToday : 0,
     });
     setRuntime(next);
     await saveRuntimeState(next);
     await syncNotifications(
       activeProfile,
-      slots,
+      startSlots,
       settings,
       next.shiftOffsetMs,
       isRuntimeHalted(next)
@@ -1239,12 +1384,20 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
       const target =
         nextProfiles.find((p) => p.isActive) ?? nextProfiles[0] ?? DEFAULT_PROFILES[0];
       const now = Date.now();
-      const win = resolveProfileWindow(target, now);
+      const isDur = isDurationProfile(target);
+      const anchorMs = isDur && startImmediately ? now : null;
+      const win = resolveProfileWindow(target, now, anchorMs);
       const winSlots = win
         ? buildWindowSchedule(target, win.windowStartAt, win.windowEndAt).slots
         : [];
-      const wKey = win ? getWindowKey(target.id, win.windowStartAt) : `${target.id}:none`;
-      const sameWindow = runtime?.windowKey === wKey;
+      const wKey = isDur
+        ? startImmediately
+          ? getDurationWindowKey(target.id, now)
+          : `${target.id}:dur:preview`
+        : win
+          ? getWindowKey(target.id, win.windowStartAt)
+          : `${target.id}:none`;
+      const sameWindow = !isDur && runtime?.windowKey === wKey;
       const prevMinutes = sameWindow ? runtime.completedFocusMinutesToday : 0;
       const prevCycles = sameWindow ? runtime.completedCyclesToday : 0;
 
@@ -1260,6 +1413,7 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
             slots: winSlots,
             windowKey: wKey,
             nowMs: now,
+            sessionStartedAt: isDur ? now : null,
             completedFocusMinutesToday: prevMinutes,
             completedCyclesToday: prevCycles,
           })

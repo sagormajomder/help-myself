@@ -579,6 +579,8 @@ export function hasCustomLocalData(
     if (!def) return true;
     return (
       p.name !== def.name ||
+      (p.scheduleType ?? 'time_range') !== (def.scheduleType ?? 'time_range') ||
+      p.totalDurationMinutes !== def.totalDurationMinutes ||
       p.startMinuteOfDay !== def.startMinuteOfDay ||
       p.endMinuteOfDay !== def.endMinuteOfDay ||
       p.focusMinutes !== def.focusMinutes ||

@@ -1,0 +1,54 @@
+# EAS Build uses .easignore instead of .gitignore when present,
+# so standard .gitignore entries are included below.
+
+# dependencies
+node_modules/
+
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Native
+.kotlin/
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Metro
+.metro-health-check*
+
+# debug
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# macOS
+.DS_Store
+*.pem
+
+# local env files
+.env*.local
+.env.example
+
+# typescript
+*.tsbuildinfo
+
+example
+
+# generated native folders
+/ios
+/android
+
+# Non-app marketing assets
+/landing-page
+
+# Local workspace, docs, and dev scripts
+/.vscode
+/scripts
+AGENTS.md
+README.md

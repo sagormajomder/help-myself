@@ -88,9 +88,25 @@ export function sanitizeProfile(raw: unknown): FocusProfile | null {
     )
   ).sort((a, b) => a - b);
 
+  const scheduleType =
+    obj.scheduleType === 'duration'
+      ? 'duration'
+      : obj.scheduleType === 'time_range'
+        ? 'time_range'
+        : undefined;
+  const rawTotalDuration = Number(obj.totalDurationMinutes);
+  const totalDurationMinutes =
+    scheduleType === 'duration'
+      ? Number.isFinite(rawTotalDuration) && rawTotalDuration >= 1
+        ? Math.min(1440, Math.round(rawTotalDuration))
+        : Math.max(1, Math.min(1440, Math.round(focus)))
+      : undefined;
+
   return {
     id: obj.id.trim(),
     name: obj.name.trim(),
+    ...(scheduleType ? { scheduleType } : {}),
+    ...(totalDurationMinutes !== undefined ? { totalDurationMinutes } : {}),
     startMinuteOfDay: start,
     endMinuteOfDay: end,
     focusMinutes: Math.round(focus),

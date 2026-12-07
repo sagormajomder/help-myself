@@ -73,13 +73,7 @@ export default function SettingsScreen() {
             </ThemedText>
           </View>
 
-          {/* 0. Unapproved Permissions Warning (Top of Settings when missing) */}
-          <PermissionsCard variant="settings" />
-
-          {/* 1. Account & Cloud Sync */}
-          <AccountSyncCard />
-
-          {/* 2. Appearance & Language */}
+          {/* 1. Appearance & Language */}
           <View style={[styles.card, cardStyle]}>
             <View style={styles.sectionHeader}>
               <View style={[styles.sectionIcon, { backgroundColor: theme.accentPurpleSoft }]}>
@@ -193,6 +187,9 @@ export default function SettingsScreen() {
             </View>
           </View>
 
+          {/* 2. Unapproved Permissions Warning (Below Appearance when missing) */}
+          <PermissionsCard variant="settings" />
+
           {/* 3. Focus & Alarms */}
           <View style={[styles.card, cardStyle]}>
             <View style={styles.sectionHeader}>
@@ -282,10 +279,13 @@ export default function SettingsScreen() {
             </View>
           </View>
 
-          {/* 4. Data Backup & Restore */}
+          {/* 4. Account & Cloud Sync */}
+          <AccountSyncCard />
+
+          {/* 5. Data Backup & Restore */}
           <BackupRestoreCard />
 
-          {/* 5. App Guide & Welcome Tour */}
+          {/* 6. App Guide & Welcome Tour */}
           <Pressable
             onPress={openGuide}
             accessibilityRole="button"
@@ -319,11 +319,11 @@ export default function SettingsScreen() {
             </View>
           </Pressable>
 
-          {/* 6. Privacy Policy Summary */}
-          <PrivacySummaryCard />
-
-          {/* 7. Battery Optimization Tip (Android) */}
+          {/* 7. Background Alarm Tip (Android) */}
           <BatteryTipCard />
+
+          {/* 8. Privacy Policy Summary */}
+          <PrivacySummaryCard />
         </View>
       </ScrollView>
     </ThemedView>

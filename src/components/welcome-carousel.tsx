@@ -72,13 +72,23 @@ export const STARTER_RHYTHMS: StarterRhythmOption[] = [
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
-const MINI_RING_SIZE = 54;
-const MINI_STROKE = 6;
+const MINI_RING_SIZE = 48;
+const MINI_STROKE = 5.5;
 const MINI_CENTER = MINI_RING_SIZE / 2;
 const MINI_RADIUS = (MINI_RING_SIZE - MINI_STROKE) / 2;
 const MINI_CIRCUMFERENCE = 2 * Math.PI * MINI_RADIUS;
 const TOTAL_SLIDES = 5;
 const ALARMS_SLIDE_INDEX = 2;
+
+const SAMPLE_WEEK_MINUTES = [55, 95, 75, 130, 105, 150, 85] as const;
+
+function formatMinutesCompact(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h === 0) return `${m}m`;
+  if (m === 0) return `${h}h`;
+  return `${h}h ${m}m`;
+}
 
 interface WelcomeCarouselProps {
   selectedRhythm: StarterRhythmId;
@@ -105,12 +115,17 @@ export function WelcomeCarousel({
   } = useFocus();
 
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const [pageWidth, setPageWidth] = useState(0);
+  const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
   const [activeSlide, setActiveSlide] = useState(0);
   const [previewPlaying, setPreviewPlaying] = useState(false);
+  const [selectedScheduleMode, setSelectedScheduleMode] = useState<'auto' | 'manual' | 'overnight'>('auto');
+  const [previewDays, setPreviewDays] = useState<boolean[]>([true, true, true, true, true, false, false]);
+  const [selectedStatBar, setSelectedStatBar] = useState(5);
   const [selectedSyncFeature, setSelectedSyncFeature] = useState<'sync' | 'backup' | 'guest'>('sync');
   const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scrollGuardTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hasAutoPromptedNotifRef = useRef(false);
+  const isProgrammaticScrollRef = useRef(false);
 
   const activeRhythmOption =
     STARTER_RHYTHMS.find((r) => r.id === selectedRhythm) ?? STARTER_RHYTHMS[2];
@@ -161,6 +176,9 @@ export function WelcomeCarousel({
       if (previewTimerRef.current) {
         clearTimeout(previewTimerRef.current);
       }
+      if (scrollGuardTimerRef.current) {
+        clearTimeout(scrollGuardTimerRef.current);
+      }
       stopAlarmSound();
       void stopSpeech();
     };
@@ -175,21 +193,41 @@ export function WelcomeCarousel({
   }));
 
   const goToSlide = (index: number) => {
+    const clamped = Math.max(0, Math.min(TOTAL_SLIDES - 1, index));
     triggerSelectionHaptic();
-    setActiveSlide(index);
-    if (pageWidth > 0) {
-      scrollRef.current?.scrollTo({ x: index * pageWidth, animated: true });
+    setActiveSlide(clamped);
+    if (stageSize.width > 0) {
+      isProgrammaticScrollRef.current = true;
+      if (scrollGuardTimerRef.current) {
+        clearTimeout(scrollGuardTimerRef.current);
+      }
+      scrollGuardTimerRef.current = setTimeout(() => {
+        isProgrammaticScrollRef.current = false;
+        scrollGuardTimerRef.current = null;
+      }, 450);
+      scrollRef.current?.scrollTo({ x: clamped * stageSize.width, animated: true });
     }
   };
 
-  const handleMomentumEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (pageWidth <= 0) return;
-    const nextIdx = Math.round(e.nativeEvent.contentOffset.x / pageWidth);
+  const syncSlideFromOffset = (offsetX: number) => {
+    if (stageSize.width <= 0) return;
+    const nextIdx = Math.round(offsetX / stageSize.width);
     const clamped = Math.max(0, Math.min(TOTAL_SLIDES - 1, nextIdx));
     if (clamped !== activeSlide) {
       setActiveSlide(clamped);
       triggerSelectionHaptic();
     }
+  };
+
+  const handleMomentumEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    isProgrammaticScrollRef.current = false;
+    syncSlideFromOffset(e.nativeEvent.contentOffset.x);
+  };
+
+  const handleScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (Platform.OS !== 'web') return;
+    if (isProgrammaticScrollRef.current) return;
+    syncSlideFromOffset(e.nativeEvent.contentOffset.x);
   };
 
   const handlePreviewAlarm = async () => {
@@ -238,6 +276,15 @@ export function WelcomeCarousel({
     }
   };
 
+  const togglePreviewDay = (idx: number) => {
+    triggerSelectionHaptic();
+    setPreviewDays((prev) => {
+      const activeCount = prev.filter(Boolean).length;
+      if (prev[idx] && activeCount <= 1) return prev;
+      return prev.map((val, i) => (i === idx ? !val : val));
+    });
+  };
+
   const cycleTotalMinutes = activeRhythmOption.focusMinutes + activeRhythmOption.restMinutes;
   const windowMinutes =
     activeRhythmOption.endMinuteOfDay > activeRhythmOption.startMinuteOfDay
@@ -267,6 +314,43 @@ export function WelcomeCarousel({
     t.auth.stepStats,
     t.auth.stepSync,
   ];
+
+  const scheduleModeOptions: {
+    id: 'auto' | 'manual' | 'overnight';
+    icon: React.ComponentProps<typeof SymbolView>['name'];
+    title: string;
+    desc: string;
+    tint: string;
+    softBg: string;
+  }[] = [
+    {
+      id: 'auto',
+      icon: { ios: 'bolt.fill', android: 'bolt', web: 'bolt' },
+      title: t.auth.scheduleChipAuto,
+      desc: t.auth.scheduleChipAutoDesc,
+      tint: theme.teal,
+      softBg: theme.tealSoft,
+    },
+    {
+      id: 'manual',
+      icon: { ios: 'hand.tap.fill', android: 'touch_app', web: 'touch_app' },
+      title: t.auth.scheduleChipManual,
+      desc: t.auth.scheduleChipManualDesc,
+      tint: theme.primary,
+      softBg: theme.primarySoft,
+    },
+    {
+      id: 'overnight',
+      icon: { ios: 'moon.stars.fill', android: 'nights_stay', web: 'nights_stay' },
+      title: t.auth.scheduleChipOvernight,
+      desc: t.auth.scheduleChipOvernightDesc,
+      tint: theme.accentPurple,
+      softBg: theme.accentPurpleSoft,
+    },
+  ];
+
+  const activeScheduleItem =
+    scheduleModeOptions.find((item) => item.id === selectedScheduleMode) ?? scheduleModeOptions[0];
 
   const syncFeatureOptions: {
     id: 'sync' | 'backup' | 'guest';
@@ -312,6 +396,7 @@ export function WelcomeCarousel({
       desc: t.auth.slideDesc1,
       tint: theme.primary,
       soft: theme.primarySoft,
+      stageLightBg: '#F4F2FF',
     },
     {
       badge: t.auth.slideBadge2,
@@ -319,6 +404,7 @@ export function WelcomeCarousel({
       desc: t.auth.slideDesc2,
       tint: theme.teal,
       soft: theme.tealSoft,
+      stageLightBg: '#EFF9FC',
     },
     {
       badge: t.auth.slideBadge3,
@@ -326,6 +412,7 @@ export function WelcomeCarousel({
       desc: t.auth.slideDesc3,
       tint: theme.success,
       soft: theme.successSoft,
+      stageLightBg: '#EFFAF5',
     },
     {
       badge: t.auth.slideBadge4,
@@ -333,6 +420,7 @@ export function WelcomeCarousel({
       desc: t.auth.slideDesc4,
       tint: theme.coral,
       soft: theme.coralSoft,
+      stageLightBg: '#FFF4F1',
     },
     {
       badge: t.auth.slideBadge5,
@@ -340,25 +428,23 @@ export function WelcomeCarousel({
       desc: t.auth.slideDesc5,
       tint: theme.accentPurple,
       soft: theme.accentPurpleSoft,
+      stageLightBg: '#F6F1FF',
     },
   ];
 
-  const artBorderColor =
-    scheme === 'dark' ? 'rgba(104, 92, 255, 0.32)' : 'rgba(91, 78, 255, 0.12)';
+  const activeMeta = slideMeta[activeSlide];
+  const selectedDayLabel = t.schedule.daysShort[selectedStatBar] ?? '';
+  const selectedDayMinutes = SAMPLE_WEEK_MINUTES[selectedStatBar] ?? 150;
+  const maxSampleMinutes = Math.max(...SAMPLE_WEEK_MINUTES);
 
   return (
-    <View
-      style={styles.root}
-      onLayout={(e) => {
-        const w = Math.floor(e.nativeEvent.layout.width);
-        if (w > 0 && w !== pageWidth) {
-          setPageWidth(w);
-        }
-      }}>
+    <View style={styles.root}>
       {/* Interactive 5-Step Selector Bar */}
       <View style={[styles.stepTabsWrap, { backgroundColor: theme.surfaceElevated }]}>
         {stepTitles.map((label, idx) => {
           const selected = activeSlide === idx;
+          const stepAccent = slideMeta[idx].tint;
+          const stepSoft = slideMeta[idx].soft;
           return (
             <Pressable
               key={label}
@@ -368,7 +454,7 @@ export function WelcomeCarousel({
               accessibilityLabel={`${idx + 1}. ${label}`}
               style={({ pressed }) => [
                 styles.stepTab,
-                selected && { flex: 2.1, backgroundColor: theme.surface },
+                selected && { flex: 2.5, backgroundColor: theme.surface },
                 selected && cardStyle,
                 pressed && styles.pressed,
               ]}>
@@ -376,13 +462,13 @@ export function WelcomeCarousel({
                 style={[
                   styles.stepNumber,
                   {
-                    backgroundColor: selected ? theme.primary : theme.primarySoft,
+                    backgroundColor: selected ? stepAccent : stepSoft,
                   },
                 ]}>
                 <ThemedText
                   style={[
                     styles.stepNumberText,
-                    { color: selected ? '#FFFFFF' : theme.primary },
+                    { color: selected ? '#FFFFFF' : stepAccent },
                   ]}>
                   {idx + 1}
                 </ThemedText>
@@ -401,577 +487,845 @@ export function WelcomeCarousel({
         })}
       </View>
 
-      {/* Swipeable Onboarding / Guide Slides */}
-      {pageWidth > 0 && (
-        <ScrollView
-          ref={scrollRef}
-          horizontal
-          pagingEnabled
-          showsHorizontalScrollIndicator={false}
-          decelerationRate="fast"
-          onMomentumScrollEnd={handleMomentumEnd}
-          scrollEventThrottle={16}>
-          {slideMeta.map((meta, idx) => (
-            <View key={meta.badge} style={{ width: pageWidth }}>
-              <View style={[styles.slideCard, cardStyle]}>
-                {/* Visual Stage */}
-                <View
-                  style={[
-                    styles.artStage,
-                    {
-                      backgroundColor: idx === 1 || idx === 3 ? theme.surfaceElevated : '#F5F3FF',
-                      borderColor: artBorderColor,
-                    },
-                  ]}>
-                  {idx === 0 && (
-                    <Image
-                      source={require('@/assets/images/welcome-focus.png')}
-                      style={styles.illustration}
-                      contentFit="contain"
-                      transition={220}
-                    />
-                  )}
-
-                  {idx === 1 && (
-                    <View style={styles.stagePreviewWrap}>
-                      <View style={styles.scheduleTimeCards}>
-                        <View
-                          style={[
-                            styles.scheduleTimeChip,
-                            { backgroundColor: theme.surface, borderColor: theme.border },
-                          ]}>
-                          <ThemedText type="small" themeColor="textSecondary">
-                            {t.schedule.startTime}
-                          </ThemedText>
-                          <ThemedText type="smallBold" style={{ color: theme.primary }}>
-                            9:00 AM
-                          </ThemedText>
-                        </View>
-                        <SymbolView
-                          name={{ ios: 'arrow.right', android: 'arrow_forward', web: 'arrow_forward' }}
-                          size={16}
-                          tintColor={theme.teal}
+      {/* Fixed-Viewport Carousel Stage (zero height jump across slides) */}
+      <View
+        style={styles.carouselStage}
+        onLayout={(e) => {
+          const w = Math.floor(e.nativeEvent.layout.width);
+          const h = Math.floor(e.nativeEvent.layout.height);
+          if (w > 0 && h > 0 && (w !== stageSize.width || h !== stageSize.height)) {
+            setStageSize({ width: w, height: h });
+          }
+        }}>
+        {stageSize.width > 0 && stageSize.height > 0 && (
+          <ScrollView
+            ref={scrollRef}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            decelerationRate="fast"
+            onMomentumScrollEnd={handleMomentumEnd}
+            onScroll={handleScroll}
+            scrollEventThrottle={16}>
+            {slideMeta.map((meta, idx) => (
+              <View
+                key={meta.badge}
+                style={{ width: stageSize.width, height: stageSize.height }}>
+                <ScrollView
+                  nestedScrollEnabled
+                  showsVerticalScrollIndicator={false}
+                  contentContainerStyle={styles.slideScrollContent}>
+                  <View style={[styles.slideCard, cardStyle]}>
+                    {/* Visual Showcase Stage */}
+                    <View
+                      style={[
+                        styles.artStage,
+                        {
+                          backgroundColor:
+                            scheme === 'dark' ? theme.surfaceElevated : meta.stageLightBg,
+                          borderColor:
+                            scheme === 'dark' ? `${meta.tint}3D` : `${meta.tint}26`,
+                        },
+                      ]}>
+                      {idx === 0 && (
+                        <Image
+                          source={require('@/assets/images/welcome-focus.png')}
+                          style={styles.illustration}
+                          contentFit="contain"
+                          transition={220}
                         />
-                        <View
-                          style={[
-                            styles.scheduleTimeChip,
-                            { backgroundColor: theme.surface, borderColor: theme.border },
-                          ]}>
-                          <ThemedText type="small" themeColor="textSecondary">
-                            {t.schedule.endTime}
-                          </ThemedText>
-                          <ThemedText type="smallBold" style={{ color: theme.teal }}>
-                            11:00 PM
-                          </ThemedText>
-                        </View>
-                      </View>
-                      <View style={styles.miniDaysRow}>
-                        {t.schedule.daysShort.map((day, dIdx) => {
-                          const on = dIdx < 5;
-                          return (
+                      )}
+
+                      {idx === 1 && (
+                        <View style={styles.stagePreviewWrap}>
+                          <View style={styles.scheduleTimeCards}>
                             <View
-                              key={day}
                               style={[
-                                styles.miniDayPill,
-                                { backgroundColor: on ? theme.primary : theme.surface },
+                                styles.scheduleTimeChip,
+                                { backgroundColor: theme.surface, borderColor: theme.border },
                               ]}>
-                              <ThemedText
-                                style={[
-                                  styles.miniDayText,
-                                  { color: on ? '#FFFFFF' : theme.textSecondary },
-                                ]}
-                                numberOfLines={1}>
-                                {day.slice(0, 2)}
+                              <ThemedText style={styles.miniChipCaption} themeColor="textSecondary">
+                                {t.schedule.startTime}
+                              </ThemedText>
+                              <ThemedText type="smallBold" style={{ color: theme.primary }}>
+                                {selectedScheduleMode === 'overnight' ? '8:00 PM' : '9:00 AM'}
                               </ThemedText>
                             </View>
-                          );
-                        })}
-                      </View>
-                    </View>
-                  )}
-
-                  {idx === 2 && (
-                    <Image
-                      source={require('@/assets/images/welcome-alarms.png')}
-                      style={styles.illustration}
-                      contentFit="contain"
-                      transition={220}
-                    />
-                  )}
-
-                  {idx === 3 && (
-                    <View style={styles.stagePreviewWrap}>
-                      <View style={styles.miniStatsRow}>
-                        <View
-                          style={[
-                            styles.miniStatTile,
-                            { backgroundColor: theme.surface, borderColor: theme.border },
-                          ]}>
-                          <ThemedText style={[styles.miniStatNum, { color: theme.primary }]}>
-                            2h 30m
-                          </ThemedText>
-                          <ThemedText style={styles.miniStatLbl} themeColor="textSecondary">
-                            {t.auth.statsPreviewToday}
-                          </ThemedText>
-                        </View>
-                        <View
-                          style={[
-                            styles.miniStatTile,
-                            { backgroundColor: theme.surface, borderColor: theme.border },
-                          ]}>
-                          <ThemedText style={[styles.miniStatNum, { color: theme.coral }]}>
-                            5 {t.stats.daysUnit}
-                          </ThemedText>
-                          <ThemedText style={styles.miniStatLbl} themeColor="textSecondary">
-                            {t.auth.statsPreviewStreak}
-                          </ThemedText>
-                        </View>
-                      </View>
-                      <View style={styles.miniChartRow}>
-                        {[38, 65, 50, 88, 72, 95, 60].map((pct, barIdx) => (
-                          <View key={barIdx} style={styles.miniBarCol}>
+                            <SymbolView
+                              name={{
+                                ios: 'arrow.right',
+                                android: 'arrow_forward',
+                                web: 'arrow_forward',
+                              }}
+                              size={16}
+                              tintColor={theme.teal}
+                            />
                             <View
                               style={[
-                                styles.miniBarFill,
-                                {
-                                  height: `${pct}%`,
-                                  backgroundColor: barIdx === 5 ? theme.primary : theme.teal + 'B5',
-                                },
-                              ]}
-                            />
+                                styles.scheduleTimeChip,
+                                { backgroundColor: theme.surface, borderColor: theme.border },
+                              ]}>
+                              <ThemedText style={styles.miniChipCaption} themeColor="textSecondary">
+                                {t.schedule.endTime}
+                              </ThemedText>
+                              <ThemedText type="smallBold" style={{ color: theme.teal }}>
+                                {selectedScheduleMode === 'overnight' ? '2:00 AM' : '11:00 PM'}
+                              </ThemedText>
+                            </View>
                           </View>
-                        ))}
+
+                          <View style={styles.miniDaysRow}>
+                            {t.schedule.daysShort.map((day, dIdx) => {
+                              const on = previewDays[dIdx] ?? false;
+                              return (
+                                <Pressable
+                                  key={day}
+                                  onPress={() => togglePreviewDay(dIdx)}
+                                  style={({ pressed }) => [
+                                    styles.miniDayPill,
+                                    {
+                                      backgroundColor: on ? theme.teal : theme.surface,
+                                      borderColor: on ? theme.teal : theme.border,
+                                    },
+                                    pressed && styles.pressed,
+                                  ]}>
+                                  <ThemedText
+                                    style={[
+                                      styles.miniDayText,
+                                      { color: on ? '#FFFFFF' : theme.textSecondary },
+                                    ]}
+                                    numberOfLines={1}
+                                    adjustsFontSizeToFit
+                                    minimumFontScale={0.75}>
+                                    {day}
+                                  </ThemedText>
+                                </Pressable>
+                              );
+                            })}
+                          </View>
+                        </View>
+                      )}
+
+                      {idx === 2 && (
+                        <Image
+                          source={require('@/assets/images/welcome-alarms.png')}
+                          style={styles.illustration}
+                          contentFit="contain"
+                          transition={220}
+                        />
+                      )}
+
+                      {idx === 3 && (
+                        <View style={styles.stagePreviewWrap}>
+                          <View style={styles.miniStatsRow}>
+                            <View
+                              style={[
+                                styles.miniStatTile,
+                                { backgroundColor: theme.surface, borderColor: theme.border },
+                              ]}>
+                              <ThemedText style={[styles.miniStatNum, { color: theme.primary }]}>
+                                {formatMinutesCompact(selectedDayMinutes)}
+                              </ThemedText>
+                              <ThemedText
+                                style={styles.miniStatLbl}
+                                themeColor="textSecondary"
+                                numberOfLines={1}>
+                                {selectedDayLabel} · {t.auth.statsPreviewToday}
+                              </ThemedText>
+                            </View>
+                            <View
+                              style={[
+                                styles.miniStatTile,
+                                { backgroundColor: theme.surface, borderColor: theme.border },
+                              ]}>
+                              <ThemedText style={[styles.miniStatNum, { color: theme.coral }]}>
+                                5 {t.stats.daysUnit}
+                              </ThemedText>
+                              <ThemedText
+                                style={styles.miniStatLbl}
+                                themeColor="textSecondary"
+                                numberOfLines={1}>
+                                {t.auth.statsPreviewStreak}
+                              </ThemedText>
+                            </View>
+                          </View>
+
+                          <View style={styles.miniChartRow}>
+                            {SAMPLE_WEEK_MINUTES.map((mins, barIdx) => {
+                              const pct = Math.round((mins / maxSampleMinutes) * 100);
+                              const activeBar = barIdx === selectedStatBar;
+                              return (
+                                <Pressable
+                                  key={barIdx}
+                                  onPress={() => {
+                                    triggerSelectionHaptic();
+                                    setSelectedStatBar(barIdx);
+                                  }}
+                                  style={styles.miniBarCol}>
+                                  <View style={styles.miniBarTrack}>
+                                    <View
+                                      style={[
+                                        styles.miniBarFill,
+                                        {
+                                          height: `${pct}%`,
+                                          backgroundColor: activeBar
+                                            ? theme.coral
+                                            : theme.primary + '55',
+                                        },
+                                      ]}
+                                    />
+                                  </View>
+                                  <ThemedText
+                                    style={[
+                                      styles.miniBarDayLbl,
+                                      {
+                                        color: activeBar ? theme.coral : theme.textMuted,
+                                        fontWeight: activeBar ? '800' : '600',
+                                      },
+                                    ]}
+                                    numberOfLines={1}
+                                    adjustsFontSizeToFit
+                                    minimumFontScale={0.75}>
+                                    {t.schedule.daysShort[barIdx] ?? ''}
+                                  </ThemedText>
+                                </Pressable>
+                              );
+                            })}
+                          </View>
+                        </View>
+                      )}
+
+                      {idx === 4 && (
+                        <Image
+                          source={require('@/assets/images/welcome-sync.png')}
+                          style={styles.illustration}
+                          contentFit="contain"
+                          transition={220}
+                        />
+                      )}
+
+                      <View
+                        style={[
+                          styles.floatingBadge,
+                          { backgroundColor: theme.surface, borderColor: `${meta.tint}35` },
+                        ]}>
+                        <View style={[styles.badgeDot, { backgroundColor: meta.tint }]} />
+                        <ThemedText
+                          style={[styles.floatingBadgeText, { color: meta.tint }]}
+                          numberOfLines={1}>
+                          {meta.badge}
+                        </ThemedText>
                       </View>
                     </View>
-                  )}
 
-                  {idx === 4 && (
-                    <Image
-                      source={require('@/assets/images/welcome-sync.png')}
-                      style={styles.illustration}
-                      contentFit="contain"
-                      transition={220}
-                    />
-                  )}
+                    {/* Title & Description */}
+                    <View style={styles.copyWrap}>
+                      <ThemedText
+                        type="subtitle"
+                        style={styles.slideTitle}
+                        numberOfLines={2}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.84}>
+                        {meta.title}
+                      </ThemedText>
+                      <ThemedText
+                        type="small"
+                        themeColor="textSecondary"
+                        style={styles.slideDesc}
+                        numberOfLines={3}>
+                        {meta.desc}
+                      </ThemedText>
+                    </View>
 
-                  <View style={[styles.floatingBadge, { backgroundColor: meta.soft }]}>
-                    <View style={[styles.badgeDot, { backgroundColor: meta.tint }]} />
-                    <ThemedText
-                      style={[styles.floatingBadgeText, { color: meta.tint }]}
-                      numberOfLines={1}>
-                      {meta.badge}
-                    </ThemedText>
-                  </View>
-                </View>
+                    {/* Structured Bento Interactive Module (balanced across all 5 slides) */}
+                    {idx === 0 && (
+                      <View
+                        style={[
+                          styles.bentoBox,
+                          {
+                            backgroundColor: theme.surfaceElevated,
+                            borderColor: theme.border,
+                          },
+                        ]}>
+                        <View style={styles.rhythmHeader}>
+                          <View style={styles.miniRingWrap}>
+                            <Svg
+                              width={MINI_RING_SIZE}
+                              height={MINI_RING_SIZE}
+                              viewBox={`0 0 ${MINI_RING_SIZE} ${MINI_RING_SIZE}`}>
+                              <Circle
+                                cx={MINI_CENTER}
+                                cy={MINI_CENTER}
+                                r={MINI_RADIUS}
+                                stroke={theme.successSoft}
+                                strokeWidth={MINI_STROKE}
+                                fill="none"
+                              />
+                              <AnimatedCircle
+                                cx={MINI_CENTER}
+                                cy={MINI_CENTER}
+                                r={MINI_RADIUS}
+                                stroke={rhythmAccent}
+                                strokeWidth={MINI_STROKE}
+                                strokeLinecap="round"
+                                strokeDasharray={`${MINI_CIRCUMFERENCE} ${MINI_CIRCUMFERENCE}`}
+                                animatedProps={animatedRingProps}
+                                transform={`rotate(-90 ${MINI_CENTER} ${MINI_CENTER})`}
+                                fill="none"
+                              />
+                            </Svg>
+                            <View style={styles.miniRingCenter}>
+                              <ThemedText style={[styles.miniRingNumber, { color: rhythmAccent }]}>
+                                {activeRhythmOption.focusMinutes}m
+                              </ThemedText>
+                            </View>
+                          </View>
 
-                {/* Title & Description */}
-                <View style={styles.copyWrap}>
-                  <ThemedText
-                    type="subtitle"
-                    style={styles.slideTitle}
-                    numberOfLines={2}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.84}>
-                    {meta.title}
-                  </ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary" style={styles.slideDesc}>
-                    {meta.desc}
-                  </ThemedText>
-                </View>
+                          <View style={styles.rhythmMetaText}>
+                            <ThemedText type="smallBold" numberOfLines={1}>
+                              {mode === 'onboarding' ? t.auth.rhythmLabel : t.auth.stepFocus}
+                            </ThemedText>
+                            <ThemedText
+                              type="small"
+                              themeColor="textSecondary"
+                              numberOfLines={2}
+                              style={styles.summaryLine}>
+                              {summaryText}
+                            </ThemedText>
+                          </View>
+                        </View>
 
-                {/* Slide 1 Interactive: Starter Rhythm Simulator + Individual Timer note */}
-                {idx === 0 && (
-                  <View
-                    style={[
-                      styles.interactiveBox,
-                      {
-                        backgroundColor: theme.surfaceElevated,
-                        borderColor: theme.border,
-                      },
-                    ]}>
-                    <View style={styles.rhythmHeader}>
-                      <View style={styles.miniRingWrap}>
-                        <Svg
-                          width={MINI_RING_SIZE}
-                          height={MINI_RING_SIZE}
-                          viewBox={`0 0 ${MINI_RING_SIZE} ${MINI_RING_SIZE}`}>
-                          <Circle
-                            cx={MINI_CENTER}
-                            cy={MINI_CENTER}
-                            r={MINI_RADIUS}
-                            stroke={theme.successSoft}
-                            strokeWidth={MINI_STROKE}
-                            fill="none"
+                        <View style={styles.chipsRow}>
+                          {STARTER_RHYTHMS.map((opt) => {
+                            const selected = opt.id === selectedRhythm;
+                            const optAccent = theme[opt.accentKey];
+                            const shortName = rhythmLabels[opt.id].replace(/^\S+\s+/, '');
+                            return (
+                              <Pressable
+                                key={opt.id}
+                                onPress={() => {
+                                  triggerSelectionHaptic();
+                                  onSelectRhythm(opt.id);
+                                }}
+                                style={({ pressed }) => [
+                                  styles.rhythmChip,
+                                  {
+                                    backgroundColor: selected ? optAccent : theme.surface,
+                                    borderColor: selected ? optAccent : theme.border,
+                                  },
+                                  pressed && styles.pressed,
+                                ]}>
+                                <ThemedText
+                                  style={[
+                                    styles.rhythmChipRatio,
+                                    { color: selected ? '#FFFFFF' : optAccent },
+                                  ]}
+                                  numberOfLines={1}>
+                                  {opt.focusMinutes}/{opt.restMinutes}
+                                </ThemedText>
+                                <ThemedText
+                                  style={[
+                                    styles.rhythmChipText,
+                                    { color: selected ? '#FFFFFF' : theme.text },
+                                  ]}
+                                  numberOfLines={1}
+                                  adjustsFontSizeToFit
+                                  minimumFontScale={0.8}>
+                                  {shortName}
+                                </ThemedText>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+
+                        <View style={[styles.infoPillRow, { backgroundColor: theme.surface }]}>
+                          <SymbolView
+                            name={{ ios: 'timer', android: 'timer', web: 'timer' }}
+                            size={13}
+                            tintColor={theme.primary}
                           />
-                          <AnimatedCircle
-                            cx={MINI_CENTER}
-                            cy={MINI_CENTER}
-                            r={MINI_RADIUS}
-                            stroke={rhythmAccent}
-                            strokeWidth={MINI_STROKE}
-                            strokeLinecap="round"
-                            strokeDasharray={`${MINI_CIRCUMFERENCE} ${MINI_CIRCUMFERENCE}`}
-                            animatedProps={animatedRingProps}
-                            transform={`rotate(-90 ${MINI_CENTER} ${MINI_CENTER})`}
-                            fill="none"
-                          />
-                        </Svg>
-                        <View style={styles.miniRingCenter}>
-                          <ThemedText style={[styles.miniRingNumber, { color: rhythmAccent }]}>
-                            {activeRhythmOption.focusMinutes}m
+                          <ThemedText
+                            type="small"
+                            themeColor="textSecondary"
+                            style={styles.infoPillText}
+                            numberOfLines={1}>
+                            {t.auth.individualNoteChip}
                           </ThemedText>
                         </View>
                       </View>
+                    )}
 
-                      <View style={styles.rhythmMetaText}>
-                        <ThemedText type="smallBold" numberOfLines={1}>
-                          {mode === 'onboarding' ? t.auth.rhythmLabel : t.auth.stepFocus}
-                        </ThemedText>
-                        <ThemedText
-                          type="small"
-                          themeColor="textSecondary"
-                          numberOfLines={2}
-                          style={styles.summaryLine}>
-                          {summaryText}
-                        </ThemedText>
+                    {idx === 1 && (
+                      <View
+                        style={[
+                          styles.bentoBox,
+                          {
+                            backgroundColor: theme.surfaceElevated,
+                            borderColor: theme.border,
+                          },
+                        ]}>
+                        <View style={styles.segmentRow}>
+                          {scheduleModeOptions.map((item) => {
+                            const active = item.id === selectedScheduleMode;
+                            return (
+                              <Pressable
+                                key={item.id}
+                                onPress={() => {
+                                  triggerSelectionHaptic();
+                                  setSelectedScheduleMode(item.id);
+                                }}
+                                style={({ pressed }) => [
+                                  styles.segmentPill,
+                                  {
+                                    backgroundColor: active ? item.softBg : theme.surface,
+                                    borderColor: active ? item.tint : theme.border,
+                                  },
+                                  pressed && styles.pressed,
+                                ]}>
+                                <SymbolView name={item.icon} size={13} tintColor={item.tint} />
+                                <ThemedText
+                                  style={[
+                                    styles.segmentPillText,
+                                    { color: active ? item.tint : theme.text },
+                                  ]}
+                                  numberOfLines={1}
+                                  adjustsFontSizeToFit
+                                  minimumFontScale={0.78}>
+                                  {item.title}
+                                </ThemedText>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+
+                        <View style={[styles.detailCard, { backgroundColor: theme.surface }]}>
+                          <View
+                            style={[
+                              styles.detailIconBox,
+                              { backgroundColor: activeScheduleItem.softBg },
+                            ]}>
+                            <SymbolView
+                              name={activeScheduleItem.icon}
+                              size={16}
+                              tintColor={activeScheduleItem.tint}
+                            />
+                          </View>
+                          <View style={styles.detailTextWrap}>
+                            <ThemedText type="smallBold" numberOfLines={1}>
+                              {activeScheduleItem.title}
+                            </ThemedText>
+                            <ThemedText
+                              type="small"
+                              themeColor="textSecondary"
+                              style={styles.detailDesc}
+                              numberOfLines={2}>
+                              {activeScheduleItem.desc}
+                            </ThemedText>
+                          </View>
+                        </View>
+
+                        <View style={[styles.infoPillRow, { backgroundColor: theme.surface }]}>
+                          <SymbolView
+                            name={{
+                              ios: 'calendar',
+                              android: 'calendar_today',
+                              web: 'calendar_today',
+                            }}
+                            size={13}
+                            tintColor={theme.teal}
+                          />
+                          <ThemedText
+                            type="small"
+                            themeColor="textSecondary"
+                            style={styles.infoPillText}
+                            numberOfLines={1}>
+                            {t.auth.schedulePreviewDays}
+                          </ThemedText>
+                        </View>
                       </View>
-                    </View>
+                    )}
 
-                    <View style={styles.chipsRow}>
-                      {STARTER_RHYTHMS.map((opt) => {
-                        const selected = opt.id === selectedRhythm;
-                        const optAccent = theme[opt.accentKey];
-                        return (
+                    {idx === 2 && (
+                      <View
+                        style={[
+                          styles.bentoBox,
+                          {
+                            backgroundColor: theme.surfaceElevated,
+                            borderColor: theme.border,
+                          },
+                        ]}>
+                        <Pressable
+                          onPress={() => void handlePreviewAlarm()}
+                          style={({ pressed }) => [
+                            styles.previewAlarmBtn,
+                            {
+                              backgroundColor: previewPlaying ? theme.success : theme.primary,
+                            },
+                            pressed && styles.pressed,
+                          ]}>
+                          <Animated.View style={animatedWaveStyle}>
+                            <SymbolView
+                              name={{
+                                ios: previewPlaying
+                                  ? 'waveform'
+                                  : 'bell.and.waves.left.and.right.fill',
+                                android: previewPlaying ? 'graphic_eq' : 'notifications_active',
+                                web: previewPlaying ? 'graphic_eq' : 'notifications_active',
+                              }}
+                              size={16}
+                              tintColor="#FFFFFF"
+                            />
+                          </Animated.View>
+                          <ThemedText
+                            style={styles.previewAlarmText}
+                            numberOfLines={1}
+                            adjustsFontSizeToFit
+                            minimumFontScale={0.85}>
+                            {previewPlaying
+                              ? t.auth.previewAlarmPlaying
+                              : t.auth.previewAlarmBtn}
+                          </ThemedText>
+                        </Pressable>
+
+                        <View style={styles.toggleRow}>
                           <Pressable
-                            key={opt.id}
                             onPress={() => {
                               triggerSelectionHaptic();
-                              onSelectRhythm(opt.id);
+                              void updateSettings({ soundEnabled: !settings.soundEnabled });
                             }}
+                            accessibilityLabel={t.auth.soundToggle}
                             style={({ pressed }) => [
-                              styles.rhythmChip,
+                              styles.compactToggleBtn,
                               {
-                                backgroundColor: selected ? optAccent : theme.surface,
-                                borderColor: selected ? optAccent : theme.border,
+                                backgroundColor: settings.soundEnabled
+                                  ? theme.primarySoft
+                                  : theme.surface,
+                                borderColor: settings.soundEnabled ? theme.primary : theme.border,
                               },
                               pressed && styles.pressed,
                             ]}>
+                            <SymbolView
+                              name={{
+                                ios: settings.soundEnabled
+                                  ? 'speaker.wave.2.fill'
+                                  : 'speaker.slash.fill',
+                                android: settings.soundEnabled ? 'volume_up' : 'volume_off',
+                                web: settings.soundEnabled ? 'volume_up' : 'volume_off',
+                              }}
+                              size={15}
+                              tintColor={
+                                settings.soundEnabled ? theme.primary : theme.textSecondary
+                              }
+                            />
                             <ThemedText
                               style={[
-                                styles.rhythmChipText,
-                                { color: selected ? '#FFFFFF' : theme.text },
+                                styles.compactToggleText,
+                                {
+                                  color: settings.soundEnabled
+                                    ? theme.primary
+                                    : theme.textSecondary,
+                                },
                               ]}
-                              numberOfLines={1}
-                              adjustsFontSizeToFit
-                              minimumFontScale={0.78}>
-                              {rhythmLabels[opt.id]}
+                              numberOfLines={1}>
+                              {t.auth.soundToggle}
                             </ThemedText>
                           </Pressable>
-                        );
-                      })}
-                    </View>
 
-                    <View style={[styles.infoPillRow, { backgroundColor: theme.surface }]}>
-                      <SymbolView
-                        name={{ ios: 'timer', android: 'timer', web: 'timer' }}
-                        size={13}
-                        tintColor={theme.primary}
-                      />
-                      <ThemedText type="small" themeColor="textSecondary" style={styles.infoPillText}>
-                        {t.auth.individualNoteChip}
-                      </ThemedText>
-                    </View>
-                  </View>
-                )}
-
-                {/* Slide 2 Interactive: Schedule & Mode Highlights */}
-                {idx === 1 && (
-                  <View
-                    style={[
-                      styles.interactiveBox,
-                      {
-                        backgroundColor: theme.surfaceElevated,
-                        borderColor: theme.border,
-                      },
-                    ]}>
-                    <View style={styles.infoPillRow}>
-                      <SymbolView
-                        name={{ ios: 'calendar', android: 'calendar_today', web: 'calendar_today' }}
-                        size={14}
-                        tintColor={theme.teal}
-                      />
-                      <ThemedText type="smallBold" style={styles.infoPillText}>
-                        {t.auth.schedulePreviewDays}
-                      </ThemedText>
-                    </View>
-                    <View style={styles.infoPillRow}>
-                      <SymbolView
-                        name={{ ios: 'arrow.triangle.2.circlepath', android: 'sync', web: 'sync' }}
-                        size={14}
-                        tintColor={theme.primary}
-                      />
-                      <ThemedText type="small" themeColor="textSecondary" style={styles.infoPillText}>
-                        {t.auth.schedulePreviewModes}
-                      </ThemedText>
-                    </View>
-                  </View>
-                )}
-
-                {/* Slide 3 Interactive: Live Chime & Voice Preview + Contextual Permissions */}
-                {idx === 2 && (
-                  <View
-                    style={[
-                      styles.interactiveBox,
-                      {
-                        backgroundColor: theme.surfaceElevated,
-                        borderColor: theme.border,
-                      },
-                    ]}>
-                    <Pressable
-                      onPress={() => void handlePreviewAlarm()}
-                      style={({ pressed }) => [
-                        styles.previewAlarmBtn,
-                        {
-                          backgroundColor: previewPlaying ? theme.success : theme.primary,
-                        },
-                        pressed && styles.pressed,
-                      ]}>
-                      <Animated.View style={animatedWaveStyle}>
-                        <SymbolView
-                          name={{
-                            ios: previewPlaying ? 'waveform' : 'bell.and.waves.left.and.right.fill',
-                            android: previewPlaying ? 'graphic_eq' : 'notifications_active',
-                            web: previewPlaying ? 'graphic_eq' : 'notifications_active',
-                          }}
-                          size={18}
-                          tintColor="#FFFFFF"
-                        />
-                      </Animated.View>
-                      <ThemedText
-                        style={styles.previewAlarmText}
-                        numberOfLines={1}
-                        adjustsFontSizeToFit
-                        minimumFontScale={0.82}>
-                        {previewPlaying ? t.auth.previewAlarmPlaying : t.auth.previewAlarmBtn}
-                      </ThemedText>
-                    </Pressable>
-
-                    <View style={styles.toggleRow}>
-                      <Pressable
-                        onPress={() => {
-                          triggerSelectionHaptic();
-                          void updateSettings({ soundEnabled: !settings.soundEnabled });
-                        }}
-                        style={({ pressed }) => [
-                          styles.quickTogglePill,
-                          {
-                            backgroundColor: settings.soundEnabled
-                              ? theme.primarySoft
-                              : theme.surface,
-                            borderColor: settings.soundEnabled ? theme.primary : theme.border,
-                          },
-                          pressed && styles.pressed,
-                        ]}>
-                        <SymbolView
-                          name={{
-                            ios: settings.soundEnabled ? 'speaker.wave.2.fill' : 'speaker.slash.fill',
-                            android: settings.soundEnabled ? 'volume_up' : 'volume_off',
-                            web: settings.soundEnabled ? 'volume_up' : 'volume_off',
-                          }}
-                          size={15}
-                          tintColor={settings.soundEnabled ? theme.primary : theme.textSecondary}
-                        />
-                        <ThemedText
-                          style={[
-                            styles.quickToggleText,
-                            { color: settings.soundEnabled ? theme.primary : theme.textSecondary },
-                          ]}
-                          numberOfLines={1}>
-                          {t.auth.soundToggle}
-                        </ThemedText>
-                      </Pressable>
-
-                      <Pressable
-                        onPress={() => {
-                          triggerSelectionHaptic();
-                          void updateSettings({ voiceEnabled: !settings.voiceEnabled });
-                        }}
-                        style={({ pressed }) => [
-                          styles.quickTogglePill,
-                          {
-                            backgroundColor: settings.voiceEnabled
-                              ? theme.successSoft
-                              : theme.surface,
-                            borderColor: settings.voiceEnabled ? theme.success : theme.border,
-                          },
-                          pressed && styles.pressed,
-                        ]}>
-                        <SymbolView
-                          name={{
-                            ios: settings.voiceEnabled ? 'mic.fill' : 'mic.slash.fill',
-                            android: settings.voiceEnabled ? 'record_voice_over' : 'voice_over_off',
-                            web: settings.voiceEnabled ? 'record_voice_over' : 'voice_over_off',
-                          }}
-                          size={15}
-                          tintColor={settings.voiceEnabled ? theme.success : theme.textSecondary}
-                        />
-                        <ThemedText
-                          style={[
-                            styles.quickToggleText,
-                            { color: settings.voiceEnabled ? theme.success : theme.textSecondary },
-                          ]}
-                          numberOfLines={1}>
-                          {t.auth.voiceToggle}
-                        </ThemedText>
-                      </Pressable>
-                    </View>
-
-                    {Platform.OS !== 'web' && (
-                      <View
-                        style={[
-                          styles.permSlideBox,
-                          { backgroundColor: theme.surface, borderColor: theme.border },
-                        ]}>
-                        <ThemedText type="smallBold" style={styles.permSlideTitle}>
-                          {t.auth.permissionSlideTitle}
-                        </ThemedText>
-                        <View style={styles.permActionRow}>
-                          <ThemedText type="small" style={styles.permLabel}>
-                            {notificationsGranted
-                              ? t.schedule.notificationsOk
-                              : t.schedule.notificationsMissing}
-                          </ThemedText>
-                          {notificationsGranted ? (
-                            <View style={[styles.permBadge, { backgroundColor: theme.successSoft }]}>
-                              <ThemedText style={[styles.permBadgeText, { color: theme.success }]}>
-                                {t.auth.permissionGrantedBadge}
-                              </ThemedText>
-                            </View>
-                          ) : (
-                            <Pressable
-                              onPress={() => void requestNotificationsWithSync(true)}
-                              style={[styles.permBtn, { backgroundColor: theme.primary }]}>
-                              <ThemedText style={styles.permBtnText}>
-                                {t.schedule.requestPermission}
-                              </ThemedText>
-                            </Pressable>
-                          )}
+                          <Pressable
+                            onPress={() => {
+                              triggerSelectionHaptic();
+                              void updateSettings({ voiceEnabled: !settings.voiceEnabled });
+                            }}
+                            accessibilityLabel={t.auth.voiceToggle}
+                            style={({ pressed }) => [
+                              styles.compactToggleBtn,
+                              {
+                                backgroundColor: settings.voiceEnabled
+                                  ? theme.successSoft
+                                  : theme.surface,
+                                borderColor: settings.voiceEnabled ? theme.success : theme.border,
+                              },
+                              pressed && styles.pressed,
+                            ]}>
+                            <SymbolView
+                              name={{
+                                ios: settings.voiceEnabled ? 'mic.fill' : 'mic.slash.fill',
+                                android: settings.voiceEnabled
+                                  ? 'record_voice_over'
+                                  : 'voice_over_off',
+                                web: settings.voiceEnabled
+                                  ? 'record_voice_over'
+                                  : 'voice_over_off',
+                              }}
+                              size={15}
+                              tintColor={
+                                settings.voiceEnabled ? theme.success : theme.textSecondary
+                              }
+                            />
+                            <ThemedText
+                              style={[
+                                styles.compactToggleText,
+                                {
+                                  color: settings.voiceEnabled
+                                    ? theme.success
+                                    : theme.textSecondary,
+                                },
+                              ]}
+                              numberOfLines={1}>
+                              {t.auth.voiceToggle}
+                            </ThemedText>
+                          </Pressable>
                         </View>
 
-                        {Platform.OS === 'android' && (
-                          <View style={styles.permActionRow}>
-                            <ThemedText type="small" style={styles.permLabel}>
-                              {exactAlarmGranted
-                                ? t.schedule.exactAlarmOk
-                                : t.schedule.exactAlarmMissing}
-                            </ThemedText>
-                            {exactAlarmGranted ? (
-                              <View
-                                style={[styles.permBadge, { backgroundColor: theme.successSoft }]}>
+                        {Platform.OS !== 'web' ? (
+                          <View
+                            style={[
+                              styles.permSlideBox,
+                              { backgroundColor: theme.surface, borderColor: theme.border },
+                            ]}>
+                            <View style={styles.permActionRow}>
+                              <ThemedText
+                                type="small"
+                                style={styles.permLabel}
+                                numberOfLines={2}>
+                                {notificationsGranted
+                                  ? t.schedule.notificationsOk
+                                  : t.schedule.notificationsMissing}
+                              </ThemedText>
+                              {notificationsGranted ? (
+                                <View
+                                  style={[
+                                    styles.permBadge,
+                                    { backgroundColor: theme.successSoft },
+                                  ]}>
+                                  <ThemedText
+                                    style={[styles.permBadgeText, { color: theme.success }]}>
+                                    {t.auth.permissionGrantedBadge}
+                                  </ThemedText>
+                                </View>
+                              ) : (
+                                <Pressable
+                                  onPress={() => void requestNotificationsWithSync(true)}
+                                  style={({ pressed }) => [
+                                    styles.permBtn,
+                                    { backgroundColor: theme.primary },
+                                    pressed && styles.pressed,
+                                  ]}>
+                                  <ThemedText style={styles.permBtnText}>
+                                    {t.schedule.requestPermission}
+                                  </ThemedText>
+                                </Pressable>
+                              )}
+                            </View>
+
+                            {Platform.OS === 'android' && (
+                              <View style={[styles.permActionRow, styles.permRowDivider, { borderTopColor: theme.border }]}>
                                 <ThemedText
-                                  style={[styles.permBadgeText, { color: theme.success }]}>
-                                  {t.auth.permissionGrantedBadge}
+                                  type="small"
+                                  style={styles.permLabel}
+                                  numberOfLines={2}>
+                                  {exactAlarmGranted
+                                    ? t.schedule.exactAlarmOk
+                                    : t.schedule.exactAlarmMissing}
                                 </ThemedText>
+                                {exactAlarmGranted ? (
+                                  <View
+                                    style={[
+                                      styles.permBadge,
+                                      { backgroundColor: theme.successSoft },
+                                    ]}>
+                                    <ThemedText
+                                      style={[styles.permBadgeText, { color: theme.success }]}>
+                                      {t.auth.permissionGrantedBadge}
+                                    </ThemedText>
+                                  </View>
+                                ) : (
+                                  <Pressable
+                                    onPress={() => void handleExactAlarmFromSlide()}
+                                    style={({ pressed }) => [
+                                      styles.permBtn,
+                                      { backgroundColor: theme.warning },
+                                      pressed && styles.pressed,
+                                    ]}>
+                                    <ThemedText style={styles.permBtnText}>
+                                      {t.auth.grantExactAlarmBtn}
+                                    </ThemedText>
+                                  </Pressable>
+                                )}
                               </View>
-                            ) : (
-                              <Pressable
-                                onPress={() => void handleExactAlarmFromSlide()}
-                                style={[styles.permBtn, { backgroundColor: theme.warning }]}>
-                                <ThemedText style={styles.permBtnText}>
-                                  {t.auth.grantExactAlarmBtn}
-                                </ThemedText>
-                              </Pressable>
                             )}
+                          </View>
+                        ) : (
+                          <View style={[styles.infoPillRow, { backgroundColor: theme.surface }]}>
+                            <SymbolView
+                              name={{
+                                ios: 'speaker.wave.2.fill',
+                                android: 'volume_up',
+                                web: 'volume_up',
+                              }}
+                              size={14}
+                              tintColor={theme.success}
+                            />
+                            <ThemedText
+                              type="small"
+                              themeColor="textSecondary"
+                              style={styles.infoPillText}
+                              numberOfLines={2}>
+                              {t.auth.webPermNote}
+                            </ThemedText>
                           </View>
                         )}
                       </View>
                     )}
-                  </View>
-                )}
 
-                {/* Slide 4 Interactive: Stats & Streaks Summary */}
-                {idx === 3 && (
-                  <View
-                    style={[
-                      styles.interactiveBox,
-                      {
-                        backgroundColor: theme.surfaceElevated,
-                        borderColor: theme.border,
-                      },
-                    ]}>
-                    <View style={styles.infoPillRow}>
-                      <SymbolView
-                        name={{ ios: 'chart.bar.fill', android: 'bar_chart', web: 'bar_chart' }}
-                        size={15}
-                        tintColor={theme.coral}
-                      />
-                      <ThemedText type="smallBold" style={styles.infoPillText}>
-                        {t.auth.statsPreviewChart}
-                      </ThemedText>
-                    </View>
-                  </View>
-                )}
-
-                {/* Slide 5 Interactive: Sync / Backup / Guest Mode Explorer */}
-                {idx === 4 && (
-                  <View
-                    style={[
-                      styles.interactiveBox,
-                      {
-                        backgroundColor: theme.surfaceElevated,
-                        borderColor: theme.border,
-                      },
-                    ]}>
-                    <View style={styles.syncChipRow}>
-                      {syncFeatureOptions.map((item) => {
-                        const active = item.id === selectedSyncFeature;
-                        return (
-                          <Pressable
-                            key={item.id}
-                            onPress={() => {
-                              triggerSelectionHaptic();
-                              setSelectedSyncFeature(item.id);
-                            }}
-                            style={({ pressed }) => [
-                              styles.syncIconPill,
-                              {
-                                backgroundColor: active ? item.softBg : theme.surface,
-                                borderColor: active ? item.tint : theme.border,
-                              },
-                              pressed && styles.pressed,
+                    {idx === 3 && (
+                      <View
+                        style={[
+                          styles.bentoBox,
+                          {
+                            backgroundColor: theme.surfaceElevated,
+                            borderColor: theme.border,
+                          },
+                        ]}>
+                        <View style={[styles.detailCard, { backgroundColor: theme.surface }]}>
+                          <View
+                            style={[
+                              styles.detailIconBox,
+                              { backgroundColor: theme.coralSoft },
                             ]}>
-                            <SymbolView name={item.icon} size={17} tintColor={item.tint} />
-                          </Pressable>
-                        );
-                      })}
-                    </View>
+                            <SymbolView
+                              name={{
+                                ios: 'chart.bar.fill',
+                                android: 'bar_chart',
+                                web: 'bar_chart',
+                              }}
+                              size={16}
+                              tintColor={theme.coral}
+                            />
+                          </View>
+                          <View style={styles.detailTextWrap}>
+                            <ThemedText type="smallBold" numberOfLines={1}>
+                              {selectedDayLabel} · {formatMinutesCompact(selectedDayMinutes)}
+                            </ThemedText>
+                            <ThemedText
+                              type="small"
+                              themeColor="textSecondary"
+                              style={styles.detailDesc}
+                              numberOfLines={2}>
+                              {t.auth.statsHintTapBar}
+                            </ThemedText>
+                          </View>
+                        </View>
 
-                    <View style={styles.syncDetailRow}>
-                      <View style={[styles.syncDetailIcon, { backgroundColor: activeSyncItem.softBg }]}>
-                        <SymbolView
-                          name={activeSyncItem.icon}
-                          size={18}
-                          tintColor={activeSyncItem.tint}
-                        />
+                        <View style={[styles.infoPillRow, { backgroundColor: theme.surface }]}>
+                          <SymbolView
+                            name={{
+                              ios: 'flame.fill',
+                              android: 'local_fire_department',
+                              web: 'local_fire_department',
+                            }}
+                            size={13}
+                            tintColor={theme.coral}
+                          />
+                          <ThemedText
+                            type="small"
+                            themeColor="textSecondary"
+                            style={styles.infoPillText}
+                            numberOfLines={1}>
+                            {t.auth.statsPreviewChart}
+                          </ThemedText>
+                        </View>
+
+                        <View style={[styles.infoPillRow, { backgroundColor: theme.surface }]}>
+                          <SymbolView
+                            name={{
+                              ios: 'lock.shield.fill',
+                              android: 'verified_user',
+                              web: 'verified_user',
+                            }}
+                            size={13}
+                            tintColor={theme.primary}
+                          />
+                          <ThemedText
+                            type="small"
+                            themeColor="textSecondary"
+                            style={styles.infoPillText}
+                            numberOfLines={1}>
+                            {t.auth.statsOfflineBadge}
+                          </ThemedText>
+                        </View>
                       </View>
-                      <View style={styles.syncDetailText}>
-                        <ThemedText type="smallBold" numberOfLines={1}>
-                          {activeSyncItem.title}
-                        </ThemedText>
-                        <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
-                          {activeSyncItem.desc}
-                        </ThemedText>
+                    )}
+
+                    {idx === 4 && (
+                      <View
+                        style={[
+                          styles.bentoBox,
+                          {
+                            backgroundColor: theme.surfaceElevated,
+                            borderColor: theme.border,
+                          },
+                        ]}>
+                        <View style={styles.segmentRow}>
+                          {syncFeatureOptions.map((item) => {
+                            const active = item.id === selectedSyncFeature;
+                            return (
+                              <Pressable
+                                key={item.id}
+                                onPress={() => {
+                                  triggerSelectionHaptic();
+                                  setSelectedSyncFeature(item.id);
+                                }}
+                                style={({ pressed }) => [
+                                  styles.syncIconPill,
+                                  {
+                                    backgroundColor: active ? item.softBg : theme.surface,
+                                    borderColor: active ? item.tint : theme.border,
+                                  },
+                                  pressed && styles.pressed,
+                                ]}>
+                                <SymbolView name={item.icon} size={16} tintColor={item.tint} />
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+
+                        <View style={[styles.detailCard, { backgroundColor: theme.surface }]}>
+                          <View
+                            style={[
+                              styles.detailIconBox,
+                              { backgroundColor: activeSyncItem.softBg },
+                            ]}>
+                            <SymbolView
+                              name={activeSyncItem.icon}
+                              size={17}
+                              tintColor={activeSyncItem.tint}
+                            />
+                          </View>
+                          <View style={styles.detailTextWrap}>
+                            <ThemedText type="smallBold" numberOfLines={1}>
+                              {activeSyncItem.title}
+                            </ThemedText>
+                            <ThemedText
+                              type="small"
+                              themeColor="textSecondary"
+                              style={styles.detailDesc}
+                              numberOfLines={2}>
+                              {activeSyncItem.desc}
+                            </ThemedText>
+                          </View>
+                        </View>
                       </View>
-                    </View>
+                    )}
                   </View>
-                )}
+                </ScrollView>
               </View>
-            </View>
-          ))}
-        </ScrollView>
-      )}
+            ))}
+          </ScrollView>
+        )}
+      </View>
 
-      {/* Pagination Dots + Next Chip */}
+      {/* Pagination Dots + Back / Next Pills */}
       <View style={styles.pagerFooter}>
         <View style={styles.dotsRow}>
           {Array.from({ length: TOTAL_SLIDES }).map((_, idx) => {
@@ -985,7 +1339,7 @@ export function WelcomeCarousel({
                   styles.dot,
                   {
                     width: active ? 22 : 7,
-                    backgroundColor: active ? theme.primary : theme.border,
+                    backgroundColor: active ? activeMeta.tint : theme.border,
                   },
                 ]}
               />
@@ -993,24 +1347,45 @@ export function WelcomeCarousel({
           })}
         </View>
 
-        {activeSlide < TOTAL_SLIDES - 1 && (
-          <Pressable
-            onPress={() => goToSlide(activeSlide + 1)}
-            style={({ pressed }) => [
-              styles.nextPill,
-              { backgroundColor: theme.primarySoft },
-              pressed && styles.pressed,
-            ]}>
-            <ThemedText style={[styles.nextPillText, { color: theme.primary }]}>
-              {t.auth.nextStep}
-            </ThemedText>
-            <SymbolView
-              name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
-              size={14}
-              tintColor={theme.primary}
-            />
-          </Pressable>
-        )}
+        <View style={styles.navButtonsRow}>
+          {activeSlide > 0 && (
+            <Pressable
+              onPress={() => goToSlide(activeSlide - 1)}
+              style={({ pressed }) => [
+                styles.prevPill,
+                { backgroundColor: theme.surfaceElevated, borderColor: theme.border },
+                pressed && styles.pressed,
+              ]}>
+              <SymbolView
+                name={{ ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' }}
+                size={13}
+                tintColor={theme.textSecondary}
+              />
+              <ThemedText style={[styles.prevPillText, { color: theme.textSecondary }]}>
+                {t.auth.prevStep}
+              </ThemedText>
+            </Pressable>
+          )}
+
+          {activeSlide < TOTAL_SLIDES - 1 && (
+            <Pressable
+              onPress={() => goToSlide(activeSlide + 1)}
+              style={({ pressed }) => [
+                styles.nextPill,
+                { backgroundColor: activeMeta.soft },
+                pressed && styles.pressed,
+              ]}>
+              <ThemedText style={[styles.nextPillText, { color: activeMeta.tint }]}>
+                {t.auth.nextStep}
+              </ThemedText>
+              <SymbolView
+                name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+                size={13}
+                tintColor={activeMeta.tint}
+              />
+            </Pressable>
+          )}
+        </View>
       </View>
     </View>
   );
@@ -1018,8 +1393,9 @@ export function WelcomeCarousel({
 
 const styles = StyleSheet.create({
   root: {
+    flex: 1,
     width: '100%',
-    gap: 12,
+    gap: 10,
   },
   stepTabsWrap: {
     flexDirection: 'row',
@@ -1032,9 +1408,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 7,
-    paddingHorizontal: 8,
+    gap: 5,
+    paddingVertical: 6,
+    paddingHorizontal: 7,
     borderRadius: Radius.pill,
   },
   stepNumber: {
@@ -1051,18 +1427,30 @@ const styles = StyleSheet.create({
   },
   stepTabLabel: {
     fontSize: 12,
-    lineHeight: 16,
+    lineHeight: 18,
     fontWeight: '700',
     flexShrink: 1,
   },
+  carouselStage: {
+    flex: 1,
+    width: '100%',
+  },
+  slideScrollContent: {
+    flexGrow: 1,
+    paddingBottom: 2,
+  },
   slideCard: {
+    flex: 1,
     borderRadius: Radius.xl,
-    padding: 14,
-    gap: 12,
+    padding: 13,
+    gap: 10,
+    justifyContent: 'space-between',
   },
   artStage: {
     width: '100%',
-    height: 152,
+    flex: 1,
+    minHeight: 122,
+    maxHeight: 176,
     borderRadius: Radius.lg,
     borderWidth: 1,
     alignItems: 'center',
@@ -1070,43 +1458,54 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     position: 'relative',
     paddingHorizontal: 14,
+    paddingTop: 26,
+    paddingBottom: 10,
   },
   illustration: {
-    width: 136,
-    height: 136,
+    width: '100%',
+    height: '100%',
+    maxWidth: 130,
+    maxHeight: 130,
   },
   stagePreviewWrap: {
     width: '100%',
-    gap: 10,
-    paddingTop: 22,
+    gap: 8,
+    justifyContent: 'center',
   },
   scheduleTimeCards: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 10,
+    gap: 8,
   },
   scheduleTimeChip: {
     flex: 1,
     borderRadius: Radius.md,
     borderWidth: 1,
-    paddingVertical: 8,
+    paddingVertical: 6,
     paddingHorizontal: 10,
     alignItems: 'center',
   },
+  miniChipCaption: {
+    fontSize: 10,
+    lineHeight: 13,
+  },
   miniDaysRow: {
     flexDirection: 'row',
-    gap: 5,
+    gap: 4,
     justifyContent: 'center',
   },
   miniDayPill: {
     flex: 1,
     paddingVertical: 5,
+    paddingHorizontal: 2,
     borderRadius: Radius.sm,
+    borderWidth: 1,
     alignItems: 'center',
   },
   miniDayText: {
-    fontSize: 10,
+    fontSize: 9.5,
+    lineHeight: 14,
     fontWeight: '700',
   },
   miniStatsRow: {
@@ -1117,43 +1516,58 @@ const styles = StyleSheet.create({
     flex: 1,
     borderRadius: Radius.md,
     borderWidth: 1,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
+    paddingVertical: 5,
+    paddingHorizontal: 8,
     alignItems: 'center',
   },
   miniStatNum: {
-    fontSize: 15,
+    fontSize: 14,
+    lineHeight: 18,
     fontWeight: '800',
+    fontVariant: ['tabular-nums'],
   },
   miniStatLbl: {
     fontSize: 10,
+    lineHeight: 13,
   },
   miniChartRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    height: 44,
+    height: 46,
     gap: 6,
-    paddingHorizontal: 8,
+    paddingHorizontal: 6,
   },
   miniBarCol: {
     flex: 1,
     height: '100%',
+    alignItems: 'center',
+    gap: 2,
+  },
+  miniBarTrack: {
+    flex: 1,
+    width: '100%',
     justifyContent: 'flex-end',
   },
   miniBarFill: {
     width: '100%',
     borderRadius: 4,
+    minHeight: 6,
+  },
+  miniBarDayLbl: {
+    fontSize: 9,
+    lineHeight: 13,
   },
   floatingBadge: {
     position: 'absolute',
-    top: 10,
-    left: 10,
+    top: 8,
+    left: 8,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
     borderRadius: Radius.pill,
+    borderWidth: 1,
   },
   badgeDot: {
     width: 6,
@@ -1166,28 +1580,28 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   copyWrap: {
-    gap: 4,
+    gap: 3,
     paddingHorizontal: 2,
   },
   slideTitle: {
-    fontSize: 18,
+    fontSize: 17,
     lineHeight: 24,
     fontWeight: '800',
   },
   slideDesc: {
-    fontSize: 13,
+    fontSize: 12.5,
     lineHeight: 19,
   },
-  interactiveBox: {
+  bentoBox: {
     borderRadius: Radius.lg,
     borderWidth: 1,
-    padding: 12,
-    gap: 10,
+    padding: 10,
+    gap: 8,
   },
   rhythmHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
   },
   miniRingWrap: {
     width: MINI_RING_SIZE,
@@ -1201,18 +1615,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   miniRingNumber: {
-    fontSize: 12,
-    lineHeight: 15,
+    fontSize: 11,
+    lineHeight: 14,
     fontWeight: '800',
     fontVariant: ['tabular-nums'],
   },
   rhythmMetaText: {
     flex: 1,
-    gap: 2,
+    gap: 1,
   },
   summaryLine: {
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 11.5,
+    lineHeight: 15,
   },
   chipsRow: {
     flexDirection: 'row',
@@ -1220,15 +1634,22 @@ const styles = StyleSheet.create({
   },
   rhythmChip: {
     flex: 1,
-    paddingVertical: 8,
-    paddingHorizontal: 6,
+    paddingVertical: 6,
+    paddingHorizontal: 4,
     borderRadius: Radius.md,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 1,
+  },
+  rhythmChipRatio: {
+    fontSize: 12,
+    lineHeight: 15,
+    fontWeight: '800',
+    fontVariant: ['tabular-nums'],
   },
   rhythmChipText: {
-    fontSize: 11,
+    fontSize: 10.5,
     lineHeight: 15,
     fontWeight: '700',
     textAlign: 'center',
@@ -1236,58 +1657,102 @@ const styles = StyleSheet.create({
   infoPillRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 7,
     paddingVertical: 6,
-    paddingHorizontal: 10,
+    paddingHorizontal: 9,
     borderRadius: Radius.md,
   },
   infoPillText: {
     flex: 1,
-    fontSize: 12,
+    fontSize: 11.5,
+    lineHeight: 16,
   },
-  previewAlarmBtn: {
+  segmentRow: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  segmentPill: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
+    gap: 4,
+    paddingVertical: 7,
+    paddingHorizontal: 5,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+  },
+  segmentPillText: {
+    fontSize: 11,
+    lineHeight: 16,
+    fontWeight: '700',
+  },
+  detailCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    paddingVertical: 8,
+    paddingHorizontal: 9,
+    borderRadius: Radius.md,
+  },
+  detailIconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  detailTextWrap: {
+    flex: 1,
+    gap: 1,
+  },
+  detailDesc: {
+    fontSize: 11.5,
+    lineHeight: 16.5,
+  },
+  previewAlarmBtn: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
     borderRadius: Radius.md,
   },
   previewAlarmText: {
     color: '#FFFFFF',
-    fontSize: 13,
+    fontSize: 12.5,
     lineHeight: 18,
     fontWeight: '700',
   },
   toggleRow: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 6,
   },
-  quickTogglePill: {
+  compactToggleBtn: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
+    gap: 5,
+    paddingVertical: 7,
+    paddingHorizontal: 8,
     borderRadius: Radius.md,
     borderWidth: 1,
   },
-  quickToggleText: {
-    fontSize: 12,
+  compactToggleText: {
+    fontSize: 11.5,
     lineHeight: 16,
     fontWeight: '700',
   },
   permSlideBox: {
     borderRadius: Radius.md,
     borderWidth: 1,
-    padding: 10,
-    gap: 8,
-  },
-  permSlideTitle: {
-    fontSize: 12,
+    paddingHorizontal: 9,
+    paddingVertical: 7,
+    gap: 6,
   },
   permActionRow: {
     flexDirection: 'row',
@@ -1295,32 +1760,35 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
+  permRowDivider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: 6,
+  },
   permLabel: {
     flex: 1,
-    fontSize: 12,
+    fontSize: 11.5,
+    lineHeight: 15,
   },
   permBadge: {
-    paddingHorizontal: 9,
-    paddingVertical: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
     borderRadius: Radius.pill,
   },
   permBadgeText: {
-    fontSize: 11,
+    fontSize: 10.5,
+    lineHeight: 14,
     fontWeight: '700',
   },
   permBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
     borderRadius: Radius.sm,
   },
   permBtnText: {
     color: '#FFFFFF',
     fontSize: 11,
+    lineHeight: 14,
     fontWeight: '700',
-  },
-  syncChipRow: {
-    flexDirection: 'row',
-    gap: 8,
   },
   syncIconPill: {
     flex: 1,
@@ -1330,29 +1798,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  syncDetailRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  syncDetailIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  syncDetailText: {
-    flex: 1,
-    gap: 2,
-  },
   pagerFooter: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: Spacing.one,
-    minHeight: 28,
+    minHeight: 30,
   },
   dotsRow: {
     flexDirection: 'row',
@@ -1362,6 +1813,25 @@ const styles = StyleSheet.create({
   dot: {
     height: 7,
     borderRadius: 4,
+  },
+  navButtonsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  prevPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+  },
+  prevPillText: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '700',
   },
   nextPill: {
     flexDirection: 'row',

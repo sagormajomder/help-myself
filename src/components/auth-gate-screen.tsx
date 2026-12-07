@@ -6,7 +6,6 @@ import {
   Modal,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
@@ -152,15 +151,12 @@ export function AuthGateOverlay() {
               styles.container,
               {
                 backgroundColor: theme.background,
-                paddingTop: Math.max(safeInsets.top, Spacing.three) + Spacing.one,
-                paddingBottom: Math.max(safeInsets.bottom, Spacing.three) + Spacing.one,
+                paddingTop: Math.max(safeInsets.top, Spacing.two) + Spacing.one,
+                paddingBottom: Math.max(safeInsets.bottom, Spacing.two) + Spacing.one,
               },
             ]}>
-            <ScrollView
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={styles.scrollContent}>
-              <View style={styles.inner}>
-                {/* Top Interactive Preference Bar */}
+            <View style={styles.inner}>
+              {/* Top Interactive Preference Bar */}
                 <View style={styles.topBar}>
                   <View style={styles.brandRow}>
                     <View style={[styles.brandBadge, { backgroundColor: theme.primary }]}>
@@ -220,17 +216,22 @@ export function AuthGateOverlay() {
                     minimumFontScale={0.78}>
                     {isGuideOnly ? t.auth.guideTitle : t.auth.welcomeTitle}
                   </ThemedText>
-                  <ThemedText themeColor="textSecondary" style={styles.subtitle}>
+                  <ThemedText
+                    themeColor="textSecondary"
+                    style={styles.subtitle}
+                    numberOfLines={2}>
                     {t.auth.welcomeSubtitle}
                   </ThemedText>
                 </View>
 
                 {/* Interactive Onboarding / App Guide Carousel */}
-                <WelcomeCarousel
-                  selectedRhythm={selectedRhythm}
-                  onSelectRhythm={handleSelectRhythm}
-                  mode={isGuideOnly ? 'guide' : 'onboarding'}
-                />
+                <View style={styles.carouselWrap}>
+                  <WelcomeCarousel
+                    selectedRhythm={selectedRhythm}
+                    onSelectRhythm={handleSelectRhythm}
+                    mode={isGuideOnly ? 'guide' : 'onboarding'}
+                  />
+                </View>
 
                 {/* Bottom CTA Dock */}
                 {isGuideOnly ? (
@@ -304,13 +305,13 @@ export function AuthGateOverlay() {
                   <ThemedText
                     type="small"
                     themeColor="textSecondary"
-                    style={styles.guestNote}>
-                    {`${t.auth.starterNote} ${t.auth.guestNote}`}
+                    style={styles.guestNote}
+                    numberOfLines={2}>
+                    {t.auth.guestNote}
                   </ThemedText>
                 </View>
                 )}
-              </View>
-            </ScrollView>
+            </View>
           </View>
         </Modal>
       )}
@@ -417,18 +418,18 @@ export function AuthGateOverlay() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-  },
-  scrollContent: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
     paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
   },
   inner: {
+    flex: 1,
     width: '100%',
     maxWidth: 480,
-    gap: 16,
+    alignSelf: 'center',
+    gap: 10,
+  },
+  carouselWrap: {
+    flex: 1,
+    minHeight: 0,
   },
   topBar: {
     flexDirection: 'row',
@@ -478,23 +479,23 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   heroWrap: {
-    gap: 4,
+    gap: 2,
     paddingHorizontal: 2,
   },
   title: {
-    fontSize: 25,
-    lineHeight: 30,
+    fontSize: 22,
+    lineHeight: 27,
     fontWeight: '800',
   },
   subtitle: {
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 13,
+    lineHeight: 18,
   },
   actionsWrap: {
-    gap: 10,
+    gap: 8,
   },
   googleBtn: {
-    paddingVertical: 14,
+    paddingVertical: 12,
     paddingHorizontal: 16,
     borderRadius: Radius.md,
     alignItems: 'center',
@@ -521,21 +522,21 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   guestBtn: {
-    paddingVertical: 14,
+    paddingVertical: 12,
     paddingHorizontal: 16,
     borderRadius: Radius.md,
     alignItems: 'center',
     justifyContent: 'center',
   },
   guestBtnText: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
   },
   guestNote: {
     textAlign: 'center',
     fontSize: 12,
     lineHeight: 17,
-    paddingHorizontal: Spacing.two,
+    paddingHorizontal: Spacing.one,
   },
   pressed: {
     opacity: 0.78,

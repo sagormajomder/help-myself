@@ -48,6 +48,8 @@ function runTests(): void {
   const extraProfile: FocusProfile = {
     id: 'deep-work',
     name: 'Deep Work',
+    scheduleType: 'duration',
+    totalDurationMinutes: 300,
     startMinuteOfDay: 1140,
     endMinuteOfDay: 1320,
     focusMinutes: 45,
@@ -90,6 +92,9 @@ function runTests(): void {
   assertEqual(parsed.settings.themeMode, 'dark', 'Backup preserves themeMode');
   assertEqual(parsed.settings.language, 'en', 'Backup preserves English language');
   assertEqual(parsed.profiles.length, 2, 'Backup preserves 2 profiles');
+  const parsedDuration = parsed.profiles.find((p) => p.id === 'deep-work');
+  assertEqual(parsedDuration?.scheduleType, 'duration', 'Backup preserves duration scheduleType');
+  assertEqual(parsedDuration?.totalDurationMinutes, 300, 'Backup preserves totalDurationMinutes');
   assertEqual(parsed.sessions.length, 2, 'Backup preserves 2 sessions');
 
   // 2. Reject invalid JSON / foreign app / bad version / empty profiles

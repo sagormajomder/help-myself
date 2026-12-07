@@ -10,9 +10,15 @@ export interface AppSettings {
   vibrationEnabled: boolean;
 }
 
+export type ProfileScheduleType = 'time_range' | 'duration';
+
 export interface FocusProfile {
   id: string;
   name: string;
+  /** 'time_range' (daily clock window, default) or 'duration' (net focus duration started anytime) */
+  scheduleType?: ProfileScheduleType;
+  /** Target net focus duration in minutes when scheduleType === 'duration' (e.g. 300 for 5 hours) */
+  totalDurationMinutes?: number;
   /** Local minute of day (0 - 1439), e.g. 10:00 AM = 600 */
   startMinuteOfDay: number;
   /** Local minute of day (0 - 1439), e.g. 5:00 PM = 1020. If <= startMinuteOfDay, treated as overnight range. */
@@ -73,6 +79,8 @@ export interface RuntimeTimerState {
   completedCyclesToday: number;
   /** Whether the user explicitly started focus for this window */
   startedByUser?: boolean;
+  /** Anchor start timestamp (ms) when running a duration-based profile */
+  sessionStartedAt?: number | null;
 }
 
 export interface FocusSessionLog {

@@ -28,10 +28,15 @@ import {
 import { useFocus } from '@/context/focus-context';
 import { useResolvedColorScheme, useTheme } from '@/hooks/use-theme';
 import { formatCompactDurationText } from '@/i18n/translations';
-import type { FocusProfile } from '@/types/focus';
-import { formatMinuteOfDay } from '@/utils/schedule-calculator';
+import type { FocusProfile, ProfileScheduleType } from '@/types/focus';
+import {
+  buildWindowSchedule,
+  estimateDurationSessionStats,
+  formatMinuteOfDay,
+} from '@/utils/schedule-calculator';
 
 const DEFAULT_ACTIVE_DAYS = [0, 1, 2, 3, 4, 5, 6];
+const DURATION_HOUR_PRESETS = [1, 2, 3, 4, 5, 6, 8];
 const FOCUS_PRESETS = [25, 30, 45, 60, 90];
 const REST_PRESETS = [0, 5, 10, 15];
 
@@ -62,6 +67,9 @@ export default function ScheduleScreen() {
   const [editingId, setEditingId] = useState(activeProfile.id);
   const [draftOverrides, setDraftOverrides] = useState<{
     name?: string;
+    scheduleType?: ProfileScheduleType;
+    totalHoursText?: string;
+    totalMinsText?: string;
     startMinute?: number;
     endMinute?: number;
     focusText?: string;
@@ -97,6 +105,13 @@ export default function ScheduleScreen() {
 
   const effectiveEditingId = draftMode === 'existing' && savedMatch ? savedMatch.id : editingId;
   const name = draftOverrides.name ?? savedMatch?.name ?? `${t.schedule.newProfileDefault} ${profiles.length + 1}`;
+  const scheduleType: ProfileScheduleType =
+    draftOverrides.scheduleType ?? savedMatch?.scheduleType ?? 'time_range';
+  const savedDurationTotal = savedMatch?.totalDurationMinutes ?? 300;
+  const totalHoursText =
+    draftOverrides.totalHoursText ?? String(Math.floor(savedDurationTotal / 60));
+  const totalMinsText =
+    draftOverrides.totalMinsText ?? String(savedDurationTotal % 60);
   const startMinute = draftOverrides.startMinute ?? savedMatch?.startMinuteOfDay ?? 9 * 60;
   const endMinute = draftOverrides.endMinute ?? savedMatch?.endMinuteOfDay ?? 17 * 60;
   const focusText = draftOverrides.focusText ?? String(savedMatch?.focusMinutes ?? 45);
@@ -106,18 +121,41 @@ export default function ScheduleScreen() {
     [draftOverrides.activeDays, savedMatch?.activeDays]
   );
 
+  const parsedDurationHours = Number.parseInt(totalHoursText || '0', 10);
+  const parsedDurationMins = Number.parseInt(totalMinsText || '0', 10);
+  const computedTotalDurationMinutes =
+    (Number.isFinite(parsedDurationHours) ? Math.max(0, parsedDurationHours) : 0) * 60 +
+    (Number.isFinite(parsedDurationMins) ? Math.max(0, parsedDurationMins) : 0);
+
   const isDirty = useMemo(() => {
     if (draftMode === 'new_unsaved') return true;
     if (!savedMatch) return false;
+    const savedType: ProfileScheduleType = savedMatch.scheduleType ?? 'time_range';
+    const durationChanged =
+      scheduleType === 'duration' &&
+      computedTotalDurationMinutes !== (savedMatch.totalDurationMinutes ?? 300);
     return (
       name.trim() !== savedMatch.name ||
+      scheduleType !== savedType ||
+      durationChanged ||
       startMinute !== savedMatch.startMinuteOfDay ||
       endMinute !== savedMatch.endMinuteOfDay ||
       focusText !== String(savedMatch.focusMinutes) ||
       restText !== String(savedMatch.restMinutes) ||
       activeDays.join(',') !== savedMatch.activeDays.join(',')
     );
-  }, [activeDays, draftMode, endMinute, focusText, name, restText, savedMatch, startMinute]);
+  }, [
+    activeDays,
+    computedTotalDurationMinutes,
+    draftMode,
+    endMinute,
+    focusText,
+    name,
+    restText,
+    savedMatch,
+    scheduleType,
+    startMinute,
+  ]);
 
   const populateFormFromProfile = useCallback((selected: FocusProfile) => {
     setDraftMode('existing');
@@ -131,18 +169,47 @@ export default function ScheduleScreen() {
   const isOvernight = endMinute <= startMinute;
 
   const summary = useMemo(() => {
-    const windowMins =
-      endMinute > startMinute
-        ? endMinute - startMinute
-        : 1440 - startMinute + endMinute;
     const parsedFocus = Number.parseInt(focusText, 10);
     const parsedRest = Number.parseInt(restText, 10);
     const focusNum = Number.isFinite(parsedFocus) && parsedFocus >= 1 ? parsedFocus : 1;
     const restNum = Number.isFinite(parsedRest) && parsedRest >= 0 ? parsedRest : 0;
-    const cycleSpan = focusNum + restNum;
-    const estCycles = Math.max(1, Math.floor((windowMins + restNum) / cycleSpan));
-    return { windowMins, estCycles };
-  }, [endMinute, focusText, restText, startMinute]);
+
+    if (scheduleType === 'duration') {
+      const targetFocus = Math.max(1, Math.min(1440, computedTotalDurationMinutes || 60));
+      const est = estimateDurationSessionStats(targetFocus, focusNum, restNum);
+      return {
+        windowMins: est.totalFocusMinutes,
+        totalWallMins: est.totalWallMinutes,
+        estCycles: est.cycles,
+      };
+    }
+
+    const windowMins =
+      endMinute > startMinute
+        ? endMinute - startMinute
+        : 1440 - startMinute + endMinute;
+    const previewSchedule = buildWindowSchedule(
+      {
+        id: 'preview',
+        name: 'preview',
+        scheduleType: 'time_range',
+        startMinuteOfDay: startMinute,
+        endMinuteOfDay: endMinute,
+        focusMinutes: focusNum,
+        restMinutes: restNum,
+        activeDays: DEFAULT_ACTIVE_DAYS,
+        isActive: true,
+      },
+      0,
+      windowMins * 60_000
+    );
+    const focusCycles = previewSchedule.slots.filter((s) => s.type === 'focus').length;
+    return {
+      windowMins,
+      totalWallMins: windowMins,
+      estCycles: Math.max(1, focusCycles),
+    };
+  }, [computedTotalDurationMinutes, endMinute, focusText, restText, scheduleType, startMinute]);
 
   const handleCreateNewProfile = () => {
     const newId = `profile-${Date.now()}`;
@@ -150,6 +217,9 @@ export default function ScheduleScreen() {
     setEditingId(newId);
     setDraftOverrides({
       name: `${t.schedule.newProfileDefault} ${profiles.length + 1}`,
+      scheduleType: 'time_range',
+      totalHoursText: '5',
+      totalMinsText: '0',
       startMinute: 9 * 60,
       endMinute: 17 * 60,
       focusText: '45',
@@ -235,6 +305,10 @@ export default function ScheduleScreen() {
       {
         id: effectiveEditingId,
         name: trimmedName,
+        scheduleType,
+        ...(scheduleType === 'duration'
+          ? { totalDurationMinutes: Math.max(1, Math.min(1440, computedTotalDurationMinutes)) }
+          : {}),
         startMinuteOfDay: startMinute,
         endMinuteOfDay: endMinute,
         focusMinutes: focusNum,
@@ -268,7 +342,20 @@ export default function ScheduleScreen() {
     const restNum = Number.parseInt(restText, 10);
 
     if (!Number.isFinite(focusNum) || focusNum < 1 || !Number.isFinite(restNum) || restNum < 0) {
-      Alert.alert(t.appName, t.schedule.validationError);
+      Alert.alert(
+        t.appName,
+        scheduleType === 'duration' ? t.schedule.durationValidationError : t.schedule.validationError
+      );
+      return;
+    }
+
+    if (
+      scheduleType === 'duration' &&
+      (!Number.isFinite(computedTotalDurationMinutes) ||
+        computedTotalDurationMinutes < 1 ||
+        computedTotalDurationMinutes > 1440)
+    ) {
+      Alert.alert(t.appName, t.schedule.durationValidationError);
       return;
     }
 
@@ -328,7 +415,7 @@ export default function ScheduleScreen() {
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 minimumFontScale={0.8}>
-                {t.schedule.summaryWindow}
+                {scheduleType === 'duration' ? t.schedule.summaryNetFocus : t.schedule.summaryWindow}
               </ThemedText>
               <ThemedText
                 type="smallBold"
@@ -347,13 +434,17 @@ export default function ScheduleScreen() {
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 minimumFontScale={0.8}>
-                {t.schedule.summaryCycles}
+                {scheduleType === 'duration' ? t.schedule.summaryWithBreaks : t.schedule.summaryCycles}
               </ThemedText>
               <ThemedText
                 type="smallBold"
                 style={{ color: theme.accentPurple, fontSize: 16 }}
-                numberOfLines={1}>
-                ~{summary.estCycles}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}>
+                {scheduleType === 'duration'
+                  ? `${formatCompactDurationText(summary.totalWallMins, settings.language)} · ~${summary.estCycles}`
+                  : `~${summary.estCycles}`}
               </ThemedText>
             </View>
           </View>
@@ -516,7 +607,7 @@ export default function ScheduleScreen() {
             </View>
           </View>
 
-          {/* Time Range Picker */}
+          {/* Profile Mode & Time Range / Duration Picker */}
           <View style={[styles.card, cardStyle]}>
             <View style={styles.sectionTitleRow}>
               <View style={[styles.sectionIcon, { backgroundColor: theme.accentPurpleSoft }]}>
@@ -532,82 +623,218 @@ export default function ScheduleScreen() {
                 numberOfLines={1}
                 adjustsFontSizeToFit
                 minimumFontScale={0.85}>
-                {t.schedule.timeRangeTitle}
+                {scheduleType === 'duration' ? t.schedule.durationSessionTitle : t.schedule.timeRangeTitle}
               </ThemedText>
             </View>
 
-            <View style={styles.timeRow}>
+            <View style={[styles.segmentedTrack, { backgroundColor: theme.surfaceElevated }]}>
               <Pressable
-                onPress={() => setPickerTarget('start')}
+                onPress={() => {
+                  setPickerTarget(null);
+                  setDraftOverrides((prev) => ({ ...prev, scheduleType: 'time_range' }));
+                }}
                 style={[
-                  styles.timeBox,
-                  { backgroundColor: theme.surfaceElevated, borderColor: theme.border },
+                  styles.segmentBtn,
+                  scheduleType === 'time_range' && { backgroundColor: theme.primary },
                 ]}>
-                <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-                  {t.schedule.startTime}
+                <ThemedText
+                  style={[
+                    styles.segmentText,
+                    { color: scheduleType === 'time_range' ? '#FFFFFF' : theme.text },
+                  ]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.8}>
+                  {t.schedule.modeTimeRange}
                 </ThemedText>
-                <ThemedText type="subtitle" style={styles.timeText} numberOfLines={1}>
-                  {formatMinuteOfDay(startMinute)}
-                </ThemedText>
-                {Platform.OS === 'web' && (
-                  <View style={styles.stepperRow}>
-                    <Pressable onPress={() => adjustTimeStep('start', -15)}>
-                      <ThemedText type="smallBold">-15m</ThemedText>
-                    </Pressable>
-                    <Pressable onPress={() => adjustTimeStep('start', 15)}>
-                      <ThemedText type="smallBold">+15m</ThemedText>
-                    </Pressable>
-                  </View>
-                )}
               </Pressable>
-
               <Pressable
-                onPress={() => setPickerTarget('end')}
+                onPress={() => {
+                  setPickerTarget(null);
+                  setDraftOverrides((prev) => ({
+                    ...prev,
+                    scheduleType: 'duration',
+                    totalHoursText: prev.totalHoursText ?? String(Math.floor(savedDurationTotal / 60)),
+                    totalMinsText: prev.totalMinsText ?? String(savedDurationTotal % 60),
+                  }));
+                }}
                 style={[
-                  styles.timeBox,
-                  { backgroundColor: theme.surfaceElevated, borderColor: theme.border },
+                  styles.segmentBtn,
+                  scheduleType === 'duration' && { backgroundColor: theme.primary },
                 ]}>
-                <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-                  {t.schedule.endTime}
+                <ThemedText
+                  style={[
+                    styles.segmentText,
+                    { color: scheduleType === 'duration' ? '#FFFFFF' : theme.text },
+                  ]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.8}>
+                  {t.schedule.modeDuration}
                 </ThemedText>
-                <ThemedText type="subtitle" style={styles.timeText} numberOfLines={1}>
-                  {formatMinuteOfDay(endMinute)}
-                </ThemedText>
-                {Platform.OS === 'web' && (
-                  <View style={styles.stepperRow}>
-                    <Pressable onPress={() => adjustTimeStep('end', -15)}>
-                      <ThemedText type="smallBold">-15m</ThemedText>
-                    </Pressable>
-                    <Pressable onPress={() => adjustTimeStep('end', 15)}>
-                      <ThemedText type="smallBold">+15m</ThemedText>
-                    </Pressable>
-                  </View>
-                )}
               </Pressable>
             </View>
 
-            {isOvernight && (
-              <ThemedText type="small" style={{ color: theme.primary, fontWeight: '600' }}>
-                {t.schedule.overnightHint}
-              </ThemedText>
-            )}
-
-            {pickerTarget && Platform.OS !== 'web' && (
-              <View style={styles.pickerWrap}>
-                <DateTimePicker
-                  mode="time"
-                  value={minuteToDate(pickerTarget === 'start' ? startMinute : endMinute)}
-                  display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-                  onChange={handleTimeChange}
-                />
-                {Platform.OS === 'ios' && (
-                  <Pressable onPress={() => setPickerTarget(null)} style={styles.doneBtn}>
-                    <ThemedText style={[styles.linkAction, { color: theme.primary }]}>
-                      {t.schedule.done}
+            {scheduleType === 'time_range' ? (
+              <>
+                <View style={styles.timeRow}>
+                  <Pressable
+                    onPress={() => setPickerTarget('start')}
+                    style={[
+                      styles.timeBox,
+                      { backgroundColor: theme.surfaceElevated, borderColor: theme.border },
+                    ]}>
+                    <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+                      {t.schedule.startTime}
                     </ThemedText>
+                    <ThemedText type="subtitle" style={styles.timeText} numberOfLines={1}>
+                      {formatMinuteOfDay(startMinute)}
+                    </ThemedText>
+                    {Platform.OS === 'web' && (
+                      <View style={styles.stepperRow}>
+                        <Pressable onPress={() => adjustTimeStep('start', -15)}>
+                          <ThemedText type="smallBold">-15m</ThemedText>
+                        </Pressable>
+                        <Pressable onPress={() => adjustTimeStep('start', 15)}>
+                          <ThemedText type="smallBold">+15m</ThemedText>
+                        </Pressable>
+                      </View>
+                    )}
                   </Pressable>
+
+                  <Pressable
+                    onPress={() => setPickerTarget('end')}
+                    style={[
+                      styles.timeBox,
+                      { backgroundColor: theme.surfaceElevated, borderColor: theme.border },
+                    ]}>
+                    <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+                      {t.schedule.endTime}
+                    </ThemedText>
+                    <ThemedText type="subtitle" style={styles.timeText} numberOfLines={1}>
+                      {formatMinuteOfDay(endMinute)}
+                    </ThemedText>
+                    {Platform.OS === 'web' && (
+                      <View style={styles.stepperRow}>
+                        <Pressable onPress={() => adjustTimeStep('end', -15)}>
+                          <ThemedText type="smallBold">-15m</ThemedText>
+                        </Pressable>
+                        <Pressable onPress={() => adjustTimeStep('end', 15)}>
+                          <ThemedText type="smallBold">+15m</ThemedText>
+                        </Pressable>
+                      </View>
+                    )}
+                  </Pressable>
+                </View>
+
+                {isOvernight && (
+                  <ThemedText type="small" style={{ color: theme.primary, fontWeight: '600' }}>
+                    {t.schedule.overnightHint}
+                  </ThemedText>
                 )}
-              </View>
+
+                {pickerTarget && Platform.OS !== 'web' && (
+                  <View style={styles.pickerWrap}>
+                    <DateTimePicker
+                      mode="time"
+                      value={minuteToDate(pickerTarget === 'start' ? startMinute : endMinute)}
+                      display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                      onChange={handleTimeChange}
+                    />
+                    {Platform.OS === 'ios' && (
+                      <Pressable onPress={() => setPickerTarget(null)} style={styles.doneBtn}>
+                        <ThemedText style={[styles.linkAction, { color: theme.primary }]}>
+                          {t.schedule.done}
+                        </ThemedText>
+                      </Pressable>
+                    )}
+                  </View>
+                )}
+              </>
+            ) : (
+              <>
+                <View style={styles.presetsRow}>
+                  {DURATION_HOUR_PRESETS.map((hrs) => {
+                    const selected =
+                      parsedDurationHours === hrs && (parsedDurationMins === 0 || !totalMinsText);
+                    return (
+                      <Pressable
+                        key={hrs}
+                        onPress={() =>
+                          setDraftOverrides((prev) => ({
+                            ...prev,
+                            totalHoursText: String(hrs),
+                            totalMinsText: '0',
+                          }))
+                        }
+                        style={[
+                          styles.chip,
+                          { backgroundColor: selected ? theme.primary : theme.surfaceElevated },
+                        ]}>
+                        <ThemedText
+                          style={{ color: selected ? '#FFFFFF' : theme.text, fontWeight: '600' }}
+                          numberOfLines={1}>
+                          {formatCompactDurationText(hrs * 60, settings.language)}
+                        </ThemedText>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+
+                <View style={styles.durationInputsRow}>
+                  <View
+                    style={[
+                      styles.durationFieldBox,
+                      { backgroundColor: theme.surfaceElevated, borderColor: theme.border },
+                    ]}>
+                    <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+                      {t.schedule.durationHoursLabel}
+                    </ThemedText>
+                    <TextInput
+                      value={totalHoursText}
+                      onChangeText={(txt) =>
+                        setDraftOverrides((prev) => ({
+                          ...prev,
+                          totalHoursText: txt.replace(/[^0-9]/g, ''),
+                        }))
+                      }
+                      keyboardType="number-pad"
+                      maxLength={2}
+                      placeholder="5"
+                      placeholderTextColor={theme.textSecondary}
+                      style={[styles.durationNumInput, { color: theme.text }]}
+                    />
+                  </View>
+
+                  <View
+                    style={[
+                      styles.durationFieldBox,
+                      { backgroundColor: theme.surfaceElevated, borderColor: theme.border },
+                    ]}>
+                    <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+                      {t.schedule.durationMinutesLabel}
+                    </ThemedText>
+                    <TextInput
+                      value={totalMinsText}
+                      onChangeText={(txt) =>
+                        setDraftOverrides((prev) => ({
+                          ...prev,
+                          totalMinsText: txt.replace(/[^0-9]/g, ''),
+                        }))
+                      }
+                      keyboardType="number-pad"
+                      maxLength={3}
+                      placeholder="0"
+                      placeholderTextColor={theme.textSecondary}
+                      style={[styles.durationNumInput, { color: theme.text }]}
+                    />
+                  </View>
+                </View>
+
+                <ThemedText type="small" themeColor="textSecondary">
+                  {t.schedule.durationNoScheduleHint}
+                </ThemedText>
+              </>
             )}
           </View>
 
@@ -714,39 +941,43 @@ export default function ScheduleScreen() {
               />
             </View>
 
-            <ThemedText
-              type="smallBold"
-              style={{ marginTop: 6 }}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.85}>
-              {t.schedule.activeDaysTitle}
-            </ThemedText>
-            <View style={styles.daysRow}>
-              {t.schedule.daysShort.map((label, idx) => {
-                const selected = activeDays.includes(idx);
-                return (
-                  <Pressable
-                    key={idx}
-                    onPress={() => toggleDay(idx)}
-                    style={[
-                      styles.dayBtn,
-                      { backgroundColor: selected ? theme.primary : theme.surfaceElevated },
-                    ]}>
-                    <ThemedText
-                      style={[
-                        styles.dayBtnText,
-                        { color: selected ? '#FFFFFF' : theme.text },
-                      ]}
-                      numberOfLines={1}
-                      adjustsFontSizeToFit
-                      minimumFontScale={0.68}>
-                      {label}
-                    </ThemedText>
-                  </Pressable>
-                );
-              })}
-            </View>
+            {scheduleType === 'time_range' && (
+              <>
+                <ThemedText
+                  type="smallBold"
+                  style={{ marginTop: 6 }}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.85}>
+                  {t.schedule.activeDaysTitle}
+                </ThemedText>
+                <View style={styles.daysRow}>
+                  {t.schedule.daysShort.map((label, idx) => {
+                    const selected = activeDays.includes(idx);
+                    return (
+                      <Pressable
+                        key={idx}
+                        onPress={() => toggleDay(idx)}
+                        style={[
+                          styles.dayBtn,
+                          { backgroundColor: selected ? theme.primary : theme.surfaceElevated },
+                        ]}>
+                        <ThemedText
+                          style={[
+                            styles.dayBtnText,
+                            { color: selected ? '#FFFFFF' : theme.text },
+                          ]}
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                          minimumFontScale={0.68}>
+                          {label}
+                        </ThemedText>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </>
+            )}
           </View>
 
           <PermissionsCard variant="inline" />
@@ -945,6 +1176,46 @@ const styles = StyleSheet.create({
   timeRow: {
     flexDirection: 'row',
     gap: 12,
+  },
+  segmentedTrack: {
+    flexDirection: 'row',
+    borderRadius: Radius.md,
+    padding: 4,
+    gap: 4,
+  },
+  segmentBtn: {
+    flex: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 9,
+    borderRadius: Radius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  segmentText: {
+    fontSize: 13,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  durationInputsRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  durationFieldBox: {
+    flex: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    gap: 4,
+    alignItems: 'center',
+  },
+  durationNumInput: {
+    width: '100%',
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: '800',
+    textAlign: 'center',
+    paddingVertical: 2,
   },
   timeBox: {
     flex: 1,

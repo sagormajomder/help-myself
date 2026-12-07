@@ -12,7 +12,6 @@ import type { GoogleUserInfo } from '@/types/auth';
 
 export const DRIVE_APPDATA_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 
-const WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim() ?? '';
 const IOS_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID?.trim() ?? '';
 
 let configured = false;
@@ -46,24 +45,27 @@ function isAuthRequiredNativeError(err: unknown): boolean {
 }
 
 export function isGoogleAuthConfigured(): boolean {
-  return Platform.OS !== 'web' && WEB_CLIENT_ID.length > 0;
+  if (Platform.OS === 'web') return false;
+  if (Platform.OS === 'ios') return IOS_CLIENT_ID.length > 0;
+  // Android uses the native Android OAuth client (package + SHA-1) with offlineAccess: false,
+  // so no webClientId or .env configuration is needed on Android.
+  return true;
 }
 
 function ensureConfigured(): void {
   if (Platform.OS === 'web') {
     throw new GoogleAuthError('WEB_UNSUPPORTED', 'Google Sign-In is only supported on native builds.');
   }
-  if (!WEB_CLIENT_ID) {
+  if (Platform.OS === 'ios' && !IOS_CLIENT_ID) {
     throw new GoogleAuthError(
       'CONFIG_MISSING',
-      'Missing EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID environment variable.'
+      'Missing EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID environment variable.'
     );
   }
   if (configured) return;
 
   GoogleSignin.configure({
-    webClientId: WEB_CLIENT_ID,
-    ...(IOS_CLIENT_ID ? { iosClientId: IOS_CLIENT_ID } : {}),
+    ...(Platform.OS === 'ios' && IOS_CLIENT_ID ? { iosClientId: IOS_CLIENT_ID } : {}),
     scopes: [DRIVE_APPDATA_SCOPE],
     offlineAccess: false,
   });
@@ -206,7 +208,7 @@ export async function clearGoogleCachedToken(token: string): Promise<void> {
 export async function signOutGoogle(): Promise<void> {
   if (Platform.OS === 'web') return;
   try {
-    if (WEB_CLIENT_ID) {
+    if (isGoogleAuthConfigured()) {
       ensureConfigured();
       await GoogleSignin.signOut();
     }
@@ -218,7 +220,7 @@ export async function signOutGoogle(): Promise<void> {
 export async function revokeGoogleAccess(): Promise<void> {
   if (Platform.OS === 'web') return;
   try {
-    if (WEB_CLIENT_ID) {
+    if (isGoogleAuthConfigured()) {
       ensureConfigured();
       await GoogleSignin.revokeAccess();
     }

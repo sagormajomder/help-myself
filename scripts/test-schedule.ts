@@ -9,9 +9,12 @@ import {
 } from '../src/i18n/translations';
 import type { FocusProfile } from '../src/types/focus';
 import {
+  buildDurationSchedule,
   buildWindowSchedule,
+  estimateDurationSessionStats,
   findSlotAtTime,
   formatMinuteOfDay,
+  getDurationWindowKey,
   resolveProfileWindow,
 } from '../src/utils/schedule-calculator';
 
@@ -100,6 +103,74 @@ function runTests(): void {
     'All slots should be focus'
   );
   assertEqual(noRestSchedule.slots[3].cumulativeFocusMinutes, 120, 'Total 120m');
+
+  // 3b. Time-range profile must NEVER end with a trailing rest slot
+  const trailingRestCheckProfile: FocusProfile = {
+    ...officeProfile,
+    startMinuteOfDay: 10 * 60,
+    endMinuteOfDay: 11 * 60 + 5, // 65m total, 60m focus + 5m rest left
+    focusMinutes: 60,
+    restMinutes: 5,
+  };
+  const trailingRestWin = resolveProfileWindow(trailingRestCheckProfile, morningNow);
+  assert(trailingRestWin !== null, 'Expected resolved window for trailing-rest check');
+  const trailingRestSchedule = buildWindowSchedule(
+    trailingRestCheckProfile,
+    trailingRestWin.windowStartAt,
+    trailingRestWin.windowEndAt
+  );
+  assertEqual(trailingRestSchedule.slots.length, 1, '65m window with 60/5 should have only 1 focus slot');
+  assertEqual(trailingRestSchedule.slots[trailingRestSchedule.slots.length - 1].type, 'focus', 'Time-range schedule must end on focus');
+
+  const partialTrailingProfile: FocusProfile = {
+    ...officeProfile,
+    startMinuteOfDay: 10 * 60,
+    endMinuteOfDay: 12 * 60, // 120m total, 55m + 10m + 55m = 120m (or 55+10+50 +5 leftover)
+    focusMinutes: 55,
+    restMinutes: 10,
+  };
+  const partialWin = resolveProfileWindow(partialTrailingProfile, morningNow);
+  assert(partialWin !== null, 'Expected resolved window for partial trailing check');
+  const partialSched = buildWindowSchedule(partialTrailingProfile, partialWin.windowStartAt, partialWin.windowEndAt);
+  assertEqual(partialSched.slots.length, 3, '120m window with 55/10 should be focus, rest, focus');
+  assertEqual(partialSched.slots[2].type, 'focus', 'Last slot must be focus');
+  assertEqual(partialSched.slots[2].durationMinutes, 55, 'Last focus slot should be 55m');
+
+  // 3c. Duration-based profile (5 hours = 300m net focus, breaks added between cycles, no trailing rest)
+  const duration5hProfile: FocusProfile = {
+    id: 'deep-5h',
+    name: '5h Deep Focus',
+    scheduleType: 'duration',
+    totalDurationMinutes: 300,
+    startMinuteOfDay: 0,
+    endMinuteOfDay: 0,
+    focusMinutes: 60,
+    restMinutes: 5,
+    activeDays: [1], // Even when activeDays doesn't include Thu, duration profiles stay active
+    isActive: true,
+  };
+  const durWin = resolveProfileWindow(duration5hProfile, morningNow, morningNow);
+  assert(durWin !== null, 'Duration profile always resolves window');
+  assertEqual(durWin.isActiveDay, true, 'Duration profile ignores activeDays');
+  const durSchedule = buildDurationSchedule(duration5hProfile, morningNow);
+  assertEqual(durSchedule.slots.length, 9, '5h @ 60/5 -> 5 focus + 4 rest = 9 slots');
+  assertEqual(durSchedule.slots[8].type, 'focus', 'Duration profile ends on focus');
+  assertEqual(durSchedule.slots[8].cumulativeFocusMinutes, 300, 'Duration profile achieves full 300m net focus');
+  assertEqual(durSchedule.windowEndAt - durSchedule.windowStartAt, 320 * 60_000, '5h net focus + 20m breaks = 320m wall time');
+
+  const unevenStats = estimateDurationSessionStats(150, 60, 5);
+  assertEqual(unevenStats.cycles, 3, '150m / 60m -> 3 cycles');
+  assertEqual(unevenStats.totalRestMinutes, 10, '150m / 60m -> 2 breaks * 5m = 10m');
+  assertEqual(unevenStats.totalWallMinutes, 160, '150m + 10m = 160m wall time');
+
+  const unevenSchedule = buildDurationSchedule(
+    { ...duration5hProfile, totalDurationMinutes: 150 },
+    morningNow
+  );
+  assertEqual(unevenSchedule.slots.length, 5, '150m @ 60/5 -> 3 focus + 2 rest');
+  assertEqual(unevenSchedule.slots[4].durationMinutes, 30, 'Final focus slot clipped to 30m');
+  assertEqual(unevenSchedule.slots[4].cumulativeFocusMinutes, 150, 'Total net focus is 150m');
+  assert(getDurationWindowKey('deep-5h', morningNow).includes(':dur:'), 'Duration window key format');
 
   // 4. Time & i18n formatting checks
   assertEqual(formatMinuteOfDay(10 * 60), '10:00 AM', '10:00 AM');
