@@ -959,7 +959,7 @@ export default function TodayScreen() {
 
               {phase === 'awaiting_rest_ack' && (
                 <View style={styles.controlColumn}>
-                  {activeProfile.restMinutes > 0 && (
+                  {activeProfile.restMinutes > 0 ? (
                     <Pressable
                       style={({ pressed }) => [
                         styles.primaryBtn,
@@ -976,6 +976,25 @@ export default function TodayScreen() {
                         adjustsFontSizeToFit
                         minimumFontScale={0.82}>
                         {t.today.actions.startRest}
+                      </ThemedText>
+                    </Pressable>
+                  ) : (
+                    <Pressable
+                      style={({ pressed }) => [
+                        styles.primaryBtn,
+                        { backgroundColor: theme.primary },
+                        pressed && styles.pressed,
+                      ]}
+                      onPress={() => {
+                        triggerTapHaptic();
+                        void startFocusFromAck();
+                      }}>
+                      <ThemedText
+                        style={styles.primaryBtnText}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.82}>
+                        {t.today.actions.startFocus}
                       </ThemedText>
                     </Pressable>
                   )}

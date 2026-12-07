@@ -440,7 +440,7 @@ export async function scheduleWindowAlarms(params: {
     const categoryIdentifier =
       isFinalSlot
         ? undefined
-        : slot.type === 'focus'
+        : slot.type === 'focus' && profile.restMinutes > 0
           ? NOTIFICATION_CATEGORY.FOCUS_COMPLETE
           : NOTIFICATION_CATEGORY.REST_COMPLETE;
 
@@ -543,7 +543,10 @@ export async function presentForegroundCompletionNotification(params: {
   } else if (event.type === 'focus_complete') {
     msg = buildFocusDoneMessage(event.cumulativeFocusMinutes, event.restMinutes, settings.language);
     if (showActions) {
-      categoryIdentifier = NOTIFICATION_CATEGORY.FOCUS_COMPLETE;
+      categoryIdentifier =
+        event.restMinutes > 0
+          ? NOTIFICATION_CATEGORY.FOCUS_COMPLETE
+          : NOTIFICATION_CATEGORY.REST_COMPLETE;
     }
   } else {
     msg = buildRestDoneMessage(settings.language);

@@ -44,8 +44,9 @@ example
 /ios
 /android
 
-# Non-app marketing assets
+# Non-app marketing & store listing assets
 /landing-page
+/assets/play-store-listing
 
 # Local workspace, docs, and dev scripts
 /.vscode

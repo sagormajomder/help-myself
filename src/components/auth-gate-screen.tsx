@@ -7,6 +7,7 @@ import {
   Platform,
   Pressable,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -53,6 +54,8 @@ const THEME_CYCLE: AppThemeMode[] = ['system', 'light', 'dark'];
 
 export function AuthGateOverlay() {
   const safeInsets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
+  const isCompactHeight = windowHeight < 720;
   const theme = useTheme();
   const scheme = useResolvedColorScheme();
   const {
@@ -115,9 +118,6 @@ export function AuthGateOverlay() {
   const handleContinueGoogle = async () => {
     triggerSelectionHaptic();
     stopPreviewAudio();
-    if (hasPickedStarter) {
-      await selectStarterProfile(selectedRhythm);
-    }
     const outcome = await signInWithGoogleAccount();
     if (outcome === 'signed_in' && hasPickedStarter) {
       await selectStarterProfile(selectedRhythm);
@@ -151,17 +151,21 @@ export function AuthGateOverlay() {
               styles.container,
               {
                 backgroundColor: theme.background,
-                paddingTop: Math.max(safeInsets.top, Spacing.two) + Spacing.one,
-                paddingBottom: Math.max(safeInsets.bottom, Spacing.two) + Spacing.one,
+                paddingTop:
+                  Math.max(safeInsets.top, isCompactHeight ? Spacing.one : Spacing.two) +
+                  Spacing.one,
+                paddingBottom:
+                  Math.max(safeInsets.bottom, isCompactHeight ? Spacing.one : Spacing.two) +
+                  Spacing.one,
               },
             ]}>
-            <View style={styles.inner}>
+            <View style={[styles.inner, isCompactHeight && styles.innerCompact]}>
               {/* Top Interactive Preference Bar */}
                 <View style={styles.topBar}>
                   <View style={styles.brandRow}>
                     <View style={[styles.brandBadge, { backgroundColor: theme.primary }]}>
                       <Image
-                        source={require('@/assets/images/brand-mark.png')}
+                        source={require('@/assets/images/brand-mark.webp')}
                         style={styles.brandMark}
                         contentFit="contain"
                       />
@@ -218,8 +222,7 @@ export function AuthGateOverlay() {
                   </ThemedText>
                   <ThemedText
                     themeColor="textSecondary"
-                    style={styles.subtitle}
-                    numberOfLines={2}>
+                    style={styles.subtitle}>
                     {t.auth.welcomeSubtitle}
                   </ThemedText>
                 </View>
@@ -240,6 +243,7 @@ export function AuthGateOverlay() {
                       onPress={handleCloseGuide}
                       style={({ pressed }) => [
                         styles.googleBtn,
+                        isCompactHeight && styles.ctaBtnCompact,
                         { backgroundColor: theme.primary },
                         pressed && styles.pressed,
                       ]}>
@@ -249,13 +253,14 @@ export function AuthGateOverlay() {
                     </Pressable>
                   </View>
                 ) : (
-                  <View style={styles.actionsWrap}>
+                  <View style={[styles.actionsWrap, isCompactHeight && styles.actionsWrapCompact]}>
                   {Platform.OS !== 'web' && (
                     <Pressable
                       disabled={authBusy}
                       onPress={() => void handleContinueGoogle()}
                       style={({ pressed }) => [
                         styles.googleBtn,
+                        isCompactHeight && styles.ctaBtnCompact,
                         { backgroundColor: theme.primary },
                         (pressed || authBusy) && styles.pressed,
                       ]}>
@@ -283,6 +288,7 @@ export function AuthGateOverlay() {
                     onPress={() => void handleContinueGuest()}
                     style={({ pressed }) => [
                       styles.guestBtn,
+                      isCompactHeight && styles.ctaBtnCompact,
                       cardStyle,
                       pressed && styles.pressed,
                     ]}>
@@ -305,8 +311,7 @@ export function AuthGateOverlay() {
                   <ThemedText
                     type="small"
                     themeColor="textSecondary"
-                    style={styles.guestNote}
-                    numberOfLines={2}>
+                    style={styles.guestNote}>
                     {t.auth.guestNote}
                   </ThemedText>
                 </View>
@@ -427,6 +432,9 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     gap: 10,
   },
+  innerCompact: {
+    gap: 7,
+  },
   carouselWrap: {
     flex: 1,
     minHeight: 0,
@@ -456,14 +464,16 @@ const styles = StyleSheet.create({
   },
   brandName: {
     fontSize: 16,
-    lineHeight: 20,
+    lineHeight: 22,
     fontWeight: '800',
     letterSpacing: -0.2,
+    flexShrink: 1,
   },
   quickPrefsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    flexShrink: 0,
   },
   prefPill: {
     flexDirection: 'row',
@@ -475,7 +485,7 @@ const styles = StyleSheet.create({
   },
   prefPillText: {
     fontSize: 12,
-    lineHeight: 16,
+    lineHeight: 18,
     fontWeight: '700',
   },
   heroWrap: {
@@ -484,15 +494,21 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 22,
-    lineHeight: 27,
+    lineHeight: 29,
     fontWeight: '800',
   },
   subtitle: {
     fontSize: 13,
-    lineHeight: 18,
+    lineHeight: 19,
   },
   actionsWrap: {
     gap: 8,
+  },
+  actionsWrapCompact: {
+    gap: 6,
+  },
+  ctaBtnCompact: {
+    paddingVertical: 10,
   },
   googleBtn: {
     paddingVertical: 12,
@@ -518,6 +534,7 @@ const styles = StyleSheet.create({
   googleBtnText: {
     color: '#FFFFFF',
     fontSize: 16,
+    lineHeight: 22,
     fontWeight: '700',
     flexShrink: 1,
   },
@@ -530,12 +547,14 @@ const styles = StyleSheet.create({
   },
   guestBtnText: {
     fontSize: 15,
+    lineHeight: 21,
     fontWeight: '700',
+    flexShrink: 1,
   },
   guestNote: {
     textAlign: 'center',
     fontSize: 12,
-    lineHeight: 17,
+    lineHeight: 18,
     paddingHorizontal: Spacing.one,
   },
   pressed: {

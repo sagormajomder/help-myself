@@ -27,6 +27,7 @@ import {
   getGoogleAccessToken,
   GoogleAuthError,
   isGoogleAuthConfigured,
+  preconfigureGoogleAuth,
   restoreGoogleSessionSilently,
   revokeGoogleAccess,
   signInWithGoogle,
@@ -137,6 +138,7 @@ export function AuthSyncProvider({ children }: { children: React.ReactNode }) {
 
   const remoteFileIdRef = useRef<string | null>(null);
   const syncInFlightRef = useRef(false);
+  const signInInFlightRef = useRef(false);
   const deletingCloudRef = useRef(false);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastHandledMutationRef = useRef(0);
@@ -226,7 +228,13 @@ export function AuthSyncProvider({ children }: { children: React.ReactNode }) {
   const runCloudSync = useCallback(
     async (options?: { mergeLocal?: boolean; forceUpload?: boolean; silent?: boolean }) => {
       const curAuth = latestRef.current.authState;
-      if (curAuth.mode !== 'google' || syncInFlightRef.current || pendingConflict) {
+      if (
+        curAuth.mode !== 'google' ||
+        syncInFlightRef.current ||
+        signInInFlightRef.current ||
+        deletingCloudRef.current ||
+        pendingConflict
+      ) {
         return;
       }
       if (!isGoogleAuthConfigured()) {
@@ -328,7 +336,12 @@ export function AuthSyncProvider({ children }: { children: React.ReactNode }) {
           return { syncedAt: Date.now() };
         });
 
-        if (deletingCloudRef.current || latestRef.current.authState.mode !== 'google') {
+        if (
+          deletingCloudRef.current ||
+          signInInFlightRef.current ||
+          latestRef.current.authState.mode !== 'google'
+        ) {
+          setSyncStatus((prev) => (prev === 'syncing' ? 'idle' : prev));
           return;
         }
         setNeedsReconnect(false);
@@ -339,7 +352,12 @@ export function AuthSyncProvider({ children }: { children: React.ReactNode }) {
         });
         setSyncStatus('synced');
       } catch (err) {
-        if (deletingCloudRef.current || latestRef.current.authState.mode !== 'google') {
+        if (
+          deletingCloudRef.current ||
+          signInInFlightRef.current ||
+          latestRef.current.authState.mode !== 'google'
+        ) {
+          setSyncStatus((prev) => (prev === 'syncing' ? 'idle' : prev));
           return;
         }
         if (isNetworkFailure(err)) {
@@ -376,6 +394,7 @@ export function AuthSyncProvider({ children }: { children: React.ReactNode }) {
   // Initial load of auth state
   useEffect(() => {
     let mounted = true;
+    preconfigureGoogleAuth();
     (async () => {
       const loaded = await loadAuthState();
       if (!mounted) return;
@@ -480,6 +499,11 @@ export function AuthSyncProvider({ children }: { children: React.ReactNode }) {
       return 'error';
     }
 
+    if (signInInFlightRef.current || deletingCloudRef.current) {
+      return 'cancelled';
+    }
+
+    signInInFlightRef.current = true;
     setAuthBusy(true);
     setSyncError(null);
     try {
@@ -625,6 +649,7 @@ export function AuthSyncProvider({ children }: { children: React.ReactNode }) {
       setSyncStatus('error');
       return 'error';
     } finally {
+      signInInFlightRef.current = false;
       setAuthBusy(false);
     }
   }, [applyExternalSnapshot, buildLocalPayload, persistAuth]);
@@ -637,6 +662,7 @@ export function AuthSyncProvider({ children }: { children: React.ReactNode }) {
     async (choice: CloudConflictChoice) => {
       if (!pendingConflict) return;
       const { user, remotePayload, remoteFileId } = pendingConflict;
+      remoteFileIdRef.current = remoteFileId;
       setAuthBusy(true);
       try {
         const token = await getGoogleAccessToken();
@@ -760,6 +786,11 @@ export function AuthSyncProvider({ children }: { children: React.ReactNode }) {
       debounceTimerRef.current = null;
     }
 
+    if (signInInFlightRef.current || deletingCloudRef.current) {
+      return false;
+    }
+
+    deletingCloudRef.current = true;
     setAuthBusy(true);
     setSyncError(null);
     try {

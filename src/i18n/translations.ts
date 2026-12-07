@@ -79,6 +79,8 @@ export interface TranslationStrings {
     newProfileDefault: string;
     profileName: string;
     deleteProfile: string;
+    deleteConfirmTitle: string;
+    deleteConfirmBody: string;
     dashboardActiveBadge: string;
     unsavedNewBadge: string;
     unsavedChangesBadge: string;
@@ -253,9 +255,13 @@ export interface TranslationStrings {
     scheduleChipAuto: string;
     scheduleChipManual: string;
     scheduleChipOvernight: string;
+    scheduleChipDuration: string;
     scheduleChipAutoDesc: string;
     scheduleChipManualDesc: string;
     scheduleChipOvernightDesc: string;
+    scheduleChipDurationDesc: string;
+    durationPreviewTarget: string;
+    durationPreviewAnytime: string;
     statsPreviewToday: string;
     statsPreviewStreak: string;
     statsPreviewChart: string;
@@ -394,6 +400,8 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       newProfileDefault: 'নতুন রুটিন',
       profileName: 'প্রোফাইলের নাম',
       deleteProfile: 'মুছুন',
+      deleteConfirmTitle: 'প্রোফাইল মুছে ফেলবেন?',
+      deleteConfirmBody: '"{name}" প্রোফাইলটি স্থায়ীভাবে মুছে যাবে।',
       dashboardActiveBadge: 'ড্যাশবোর্ডে চালু',
       unsavedNewBadge: 'নতুন (সেভ হয়নি)',
       unsavedChangesBadge: 'পরিবর্তন সেভ হয়নি',
@@ -434,7 +442,7 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       soundLabel: 'অ্যালার্ম সাউন্ড',
       voiceLabel: 'ভয়েস অ্যানাউন্সমেন্ট',
       voiceDesc:
-        'অ্যাপ খোলা থাকলে মুখে বলে দেবে, আর লকড থাকলে নোটিফিকেশন ভয়েস ক্লিপ বাজবে।',
+        'অ্যাপ খোলা থাকলে বা Android-এ স্ক্রিন লকড থাকলেও চিমের পর ভয়েস দিয়ে মোট ফোকাস সময় বলে দেবে।',
       vibrationLabel: 'ভাইব্রেশন',
       saveButton: 'সেভ করুন',
       saveAndStartButton: 'সেভ ও শুরু করুন',
@@ -571,9 +579,9 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       slideDesc1:
         'রুটিন প্রোফাইল বা রেস্ট ছাড়া কুইক "স্বতন্ত্র টাইমার" (১–৭২০ মি.) — দুভাবেই ফোকাস শুরু করতে পারেন।',
       slideBadge2: '২ · কাস্টম শিডিউল বিল্ডার',
-      slideTitle2: 'দৈনিক সময়সীমা ও অটো/ম্যানুয়াল মোড',
+      slideTitle2: 'সময়সীমা, মোট সময় ও অটো/ম্যানুয়াল',
       slideDesc2:
-        'সকাল থেকে রাত বা রাত পেরোনো (Overnight) শিডিউল, অ্যাক্টিভ দিন এবং অটো-কন্টিনিউ বা ম্যানুয়াল কন্ট্রোল সেট করুন।',
+        'দৈনিক সময়সীমা, রাত পেরোনো শিডিউল বা দিনের বাধা ছাড়া "মোট সময়" প্রোফাইল—সাথে অটো বা ম্যানুয়াল কন্ট্রোল সেট করুন।',
       slideBadge3: '৩ · অ্যালার্ম, ভয়েস ও পারমিশন',
       slideTitle3: 'সময়মতো অ্যালার্ম ও বাংলা/ইংরেজি ভয়েস',
       slideDesc3:
@@ -598,12 +606,17 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       scheduleChipAuto: 'অটো',
       scheduleChipManual: 'ম্যানুয়াল',
       scheduleChipOvernight: 'ওভারনাইট',
+      scheduleChipDuration: 'মোট সময়',
       scheduleChipAutoDesc:
         'একটি ধাপ শেষ হলেই স্বয়ংক্রিয়ভাবে পরের ফোকাস বা রেস্ট শুরু হবে।',
       scheduleChipManualDesc:
         'ধাপ শেষে অপেক্ষা করবে—আপনি কনফার্ম করলেই পরের সাইকেল শুরু হবে।',
       scheduleChipOvernightDesc:
         'রাত পেরোনো শিডিউল সাপোর্ট করে, যেমন রাত ৮:০০ থেকে ভোর ২:০০।',
+      scheduleChipDurationDesc:
+        'ঘড়ির সময় বা দিনের বাধা ছাড়াই মোট নিট ফোকাস (যেমন ৫ ঘণ্টা) লক্ষ্য সেট করুন।',
+      durationPreviewTarget: '৫ ঘণ্টা নিট ফোকাস',
+      durationPreviewAnytime: 'যেকোনো সময় শুরু · বিরতিসহ',
       statsPreviewToday: 'আজকের ফোকাস',
       statsPreviewStreak: 'টানা স্ট্রিক',
       statsPreviewChart: '৭ দিনের প্রগ্রেস চার্ট ও সেশন লগ',
@@ -749,6 +762,8 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       newProfileDefault: 'New Routine',
       profileName: 'Profile Name',
       deleteProfile: 'Delete',
+      deleteConfirmTitle: 'Delete profile?',
+      deleteConfirmBody: '"{name}" will be permanently removed from your routines.',
       dashboardActiveBadge: 'Active on Dashboard',
       unsavedNewBadge: 'New (Unsaved)',
       unsavedChangesBadge: 'Unsaved Changes',
@@ -789,7 +804,7 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       soundLabel: 'Alarm Sound',
       voiceLabel: 'Voice Announcements',
       voiceDesc:
-        'Speaks dynamic focus totals in foreground and uses bundled voice clips on locked screen.',
+        'Speaks live focus totals in foreground and via background TTS alerts on Android locked screens.',
       vibrationLabel: 'Vibration',
       saveButton: 'Save Profile',
       saveAndStartButton: 'Save & Start Focus',
@@ -927,9 +942,9 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       slideDesc1:
         'Run recurring daily schedules or switch to the rest-free Individual Timer (1–720m) anytime.',
       slideBadge2: '2 · Custom Schedule Builder',
-      slideTitle2: 'Daily windows & Auto/Manual modes',
+      slideTitle2: 'Daily windows, Duration & Auto/Manual',
       slideDesc2:
-        'Set daytime or overnight ranges, active weekdays, and choose Auto-Continue or Manual confirmation.',
+        'Build daytime or overnight windows, or schedule-free Focus Duration targets with Auto-Continue or Manual control.',
       slideBadge3: '3 · Alarms, Voice & Permissions',
       slideTitle3: 'On-time chimes & bilingual voice cues',
       slideDesc3:
@@ -953,12 +968,17 @@ export const translations: Record<AppLanguage, TranslationStrings> = {
       scheduleChipAuto: 'Auto',
       scheduleChipManual: 'Manual',
       scheduleChipOvernight: 'Overnight',
+      scheduleChipDuration: 'Duration',
       scheduleChipAutoDesc:
         'Automatically starts the next focus or rest phase as soon as an alarm ends.',
       scheduleChipManualDesc:
         'Pauses at phase end until you tap to confirm and begin the next cycle.',
       scheduleChipOvernightDesc:
         'Supports late-night windows crossing midnight, like 8:00 PM to 2:00 AM.',
+      scheduleChipDurationDesc:
+        'Set a net focus goal (e.g. 5h) without clock or weekday limits — start anytime.',
+      durationPreviewTarget: '5h Net Focus',
+      durationPreviewAnytime: 'Start anytime · breaks added',
       statsPreviewToday: "Today's Focus",
       statsPreviewStreak: 'Current Streak',
       statsPreviewChart: '7-Day Progress Chart & Session Logs',

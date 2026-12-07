@@ -52,6 +52,27 @@ export function isGoogleAuthConfigured(): boolean {
   return true;
 }
 
+function formatNativeAuthError(err: unknown, fallback: string): string {
+  const baseMessage = err instanceof Error && err.message ? err.message : fallback;
+  const code = (err as { code?: string | number })?.code;
+  if (code !== undefined && code !== null) {
+    const codeStr = String(code).trim();
+    if (codeStr && !baseMessage.includes(codeStr)) {
+      return `${baseMessage} (code: ${codeStr})`;
+    }
+  }
+  return baseMessage;
+}
+
+export function preconfigureGoogleAuth(): void {
+  if (!isGoogleAuthConfigured()) return;
+  try {
+    ensureConfigured();
+  } catch {
+    // Ignore preconfiguration errors; interactive sign-in surfaces actionable errors
+  }
+}
+
 function ensureConfigured(): void {
   if (Platform.OS === 'web') {
     throw new GoogleAuthError('WEB_UNSUPPORTED', 'Google Sign-In is only supported on native builds.');
@@ -99,17 +120,28 @@ export async function signInWithGoogle(): Promise<
       return { status: 'cancelled' };
     }
 
-    const grantedScopes = response.data.scopes ?? [];
+    let userData = response.data;
+    const grantedScopes = userData.scopes ?? [];
     if (!grantedScopes.includes(DRIVE_APPDATA_SCOPE)) {
       const added = await GoogleSignin.addScopes({ scopes: [DRIVE_APPDATA_SCOPE] });
-      if (added && isCancelledResponse(added)) {
+      if (!added || isCancelledResponse(added)) {
         return { status: 'cancelled' };
       }
+      if (isSuccessResponse(added)) {
+        userData = added.data;
+      }
+    }
+
+    if (!(userData.scopes ?? []).includes(DRIVE_APPDATA_SCOPE)) {
+      throw new GoogleAuthError(
+        'AUTH_REQUIRED',
+        'Google Drive AppData permission is required to sync backups.'
+      );
     }
 
     return {
       status: 'success',
-      user: mapUser(response.data),
+      user: mapUser(userData),
     };
   } catch (err: unknown) {
     if (err instanceof GoogleAuthError) {
@@ -117,6 +149,9 @@ export async function signInWithGoogle(): Promise<
     }
     const maybeCode = (err as { code?: string })?.code;
     if (maybeCode === statusCodes.SIGN_IN_CANCELLED) {
+      return { status: 'cancelled' };
+    }
+    if (maybeCode === statusCodes.IN_PROGRESS) {
       return { status: 'cancelled' };
     }
     if (err instanceof Error && err.message.toLowerCase().includes('failed to add scopes')) {
@@ -128,12 +163,12 @@ export async function signInWithGoogle(): Promise<
     if (isAuthRequiredNativeError(err)) {
       throw new GoogleAuthError(
         'AUTH_REQUIRED',
-        err instanceof Error ? err.message : 'Google Sign-In required.'
+        formatNativeAuthError(err, 'Google Sign-In required.')
       );
     }
     throw new GoogleAuthError(
       'UNKNOWN',
-      err instanceof Error ? err.message : 'Google Sign-In failed.'
+      formatNativeAuthError(err, 'Google Sign-In failed.')
     );
   }
 }
@@ -186,12 +221,12 @@ export async function getGoogleAccessToken(): Promise<string> {
     if (isAuthRequiredNativeError(err)) {
       throw new GoogleAuthError(
         'AUTH_REQUIRED',
-        err instanceof Error ? err.message : 'Google Sign-In required.'
+        formatNativeAuthError(err, 'Google Sign-In required.')
       );
     }
     throw new GoogleAuthError(
       'UNKNOWN',
-      err instanceof Error ? err.message : 'Failed to obtain Google OAuth access token.'
+      formatNativeAuthError(err, 'Failed to obtain Google OAuth access token.')
     );
   }
 }

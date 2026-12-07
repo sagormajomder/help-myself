@@ -72,7 +72,7 @@
       </p>
       <h1 id="main-content" tabindex="-1">Privacy Policy for Help Myself</h1>
       <div class="policy-meta">
-        <span><strong>Effective Date:</strong> December 5, 2026</span>
+        <span><strong>Effective Date:</strong> December 7, 2026</span>
         <span><strong>App Package:</strong> <code>com.sagormajomder.helpmyself</code></span>
         <span><strong>Developer:</strong> Sagor Majomder</span>
         <span>
@@ -136,7 +136,7 @@
             </thead>
             <tbody>
               <tr>
-                <th scope="row">Focus routines, app settings, and session history logs</th>
+                <th scope="row">Focus routines (Daily Schedule &amp; Duration profiles), app settings, and session history logs</th>
                 <td>Always (while you use the app)</td>
                 <td>On your device (SQLite &amp; local key-value storage), and optionally your Google Drive <code>appDataFolder</code></td>
                 <td>Run timers, schedule alarms, render your 7-day stats &amp; streaks, and sync/backup across your devices</td>
@@ -146,6 +146,12 @@
                 <td>Only if you tap <strong>Continue with Google</strong> or <strong>Sign in with Google</strong></td>
                 <td>Locally on your device to show your signed-in status</td>
                 <td>Authenticate your session and display the connected Google account in Settings</td>
+              </tr>
+              <tr>
+                <th scope="row">Device label (device model or platform name)</th>
+                <td>Only when syncing to your Google Drive <code>appDataFolder</code></td>
+                <td>Inside your own <code>help-myself-cloud-v1.json</code> file in Google Drive <code>appDataFolder</code></td>
+                <td>Identify which device wrote the latest cloud backup snapshot</td>
               </tr>
               <tr>
                 <th scope="row">Portable JSON backup files (<code>.json</code>)</th>
@@ -233,17 +239,26 @@
             locked.
           </li>
           <li>
+            <strong>Run at Startup (<code>RECEIVE_BOOT_COMPLETED</code>):</strong> Restores
+            previously scheduled focus and break alarms automatically if your device restarts.
+          </li>
+          <li>
+            <strong>Short Wake Lock (<code>WAKE_LOCK</code>):</strong> Temporarily holds a partial
+            wake lock (up to 18 seconds) while speaking background voice announcements on locked
+            screens.
+          </li>
+          <li>
             <strong>Vibration &amp; Audio Settings (<code>VIBRATE</code>,
             <code>MODIFY_AUDIO_SETTINGS</code>):</strong> Plays alarm chimes and haptic feedback
             according to your in-app preferences.
           </li>
           <li>
-            <strong>Network Access (<code>INTERNET</code>):</strong> Used only when you sign in
-            with Google or sync/delete your backup in Google Drive. Core offline timer features do
-            not require internet access.
+            <strong>Network Access (<code>INTERNET</code>, <code>ACCESS_NETWORK_STATE</code>):</strong>
+            Used only when you sign in with Google or sync/delete your backup in Google Drive. Core
+            offline timer features do not require internet access.
           </li>
         </ul>
-        <p>Help Myself does <strong>not</strong> request microphone, camera, contacts, or location permissions.</p>
+        <p>Help Myself does <strong>not</strong> request microphone, camera, contacts, location, or broad file storage permissions.</p>
       </section>
 
       <section id="sharing-security" class="policy-section">

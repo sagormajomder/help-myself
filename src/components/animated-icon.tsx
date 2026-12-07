@@ -33,7 +33,7 @@ export function AnimatedSplashOverlay() {
   });
 
   const image = (
-    <Image style={styles.image} source={require('@/assets/images/brand-mark.png')} contentFit="contain" />
+    <Image style={styles.image} source={require('@/assets/images/brand-mark.webp')} contentFit="contain" />
   );
 
   return animate ? (

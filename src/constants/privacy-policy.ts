@@ -48,7 +48,7 @@ export const PRIVACY_POLICY_CONTENT: Record<AppLanguage, PrivacyPolicyDocument> 
     title: 'Privacy Policy for Help Myself',
     eyebrow: 'Legal & Data Safety',
     effectiveDateLabel: 'Effective Date',
-    effectiveDateValue: 'December 5, 2026',
+    effectiveDateValue: 'December 7, 2026',
     packageLabel: 'App Package',
     packageValue: 'com.sagormajomder.helpmyself',
     developerLabel: 'Developer',
@@ -73,7 +73,7 @@ export const PRIVACY_POLICY_CONTENT: Record<AppLanguage, PrivacyPolicyDocument> 
         ],
         dataTable: [
           {
-            category: 'Focus routines, app settings, and session history logs',
+            category: 'Focus routines (Daily Schedule & Duration profiles), app settings, and session history logs',
             whenCollected: 'Always (while you use the app)',
             whereStored:
               'On your device (SQLite & local key-value storage), and optionally your Google Drive appDataFolder',
@@ -87,6 +87,13 @@ export const PRIVACY_POLICY_CONTENT: Record<AppLanguage, PrivacyPolicyDocument> 
             whereStored: 'Locally on your device to show your signed-in status',
             purpose:
               'Authenticate your session and display the connected Google account in Settings',
+          },
+          {
+            category: 'Device label (device model or platform name)',
+            whenCollected: 'Only when syncing to your Google Drive appDataFolder',
+            whereStored:
+              'Inside your own help-myself-cloud-v1.json file in Google Drive appDataFolder',
+            purpose: 'Identify which device wrote the latest cloud backup snapshot',
           },
           {
             category: 'Portable JSON backup files (.json)',
@@ -146,11 +153,13 @@ export const PRIVACY_POLICY_CONTENT: Record<AppLanguage, PrivacyPolicyDocument> 
         bullets: [
           'Notifications (POST_NOTIFICATIONS): Displays focus and rest completion alerts with quick action buttons.',
           'Alarms & Reminders (SCHEDULE_EXACT_ALARM): Ensures scheduled focus and break alarms trigger accurately on time even when your phone is locked.',
+          'Run at Startup (RECEIVE_BOOT_COMPLETED): Restores previously scheduled focus and break alarms automatically if your device restarts.',
+          'Short Wake Lock (WAKE_LOCK): Temporarily holds a partial wake lock (up to 18 seconds) while speaking background voice announcements on locked screens.',
           'Vibration & Audio Settings (VIBRATE, MODIFY_AUDIO_SETTINGS): Plays alarm chimes and haptic feedback according to your in-app preferences.',
-          'Network Access (INTERNET): Used only when you sign in with Google or sync/delete your backup in Google Drive. Core offline timer features do not require internet access.',
+          'Network Access (INTERNET, ACCESS_NETWORK_STATE): Used only when you sign in with Google or sync/delete your backup in Google Drive. Core offline timer features do not require internet access.',
         ],
         highlight:
-          'Help Myself does not request microphone, camera, contacts, or location permissions.',
+          'Help Myself does not request microphone, camera, contacts, location, or broad file storage permissions.',
       },
       {
         id: 'sharing-security',
@@ -221,7 +230,7 @@ export const PRIVACY_POLICY_CONTENT: Record<AppLanguage, PrivacyPolicyDocument> 
     title: 'Help Myself — প্রাইভেসি পলিসি',
     eyebrow: 'আইনি তথ্য ও ডেটা নিরাপত্তা',
     effectiveDateLabel: 'কার্যকর তারিখ',
-    effectiveDateValue: 'December 5, 2026',
+    effectiveDateValue: 'December 7, 2026',
     packageLabel: 'অ্যাপ প্যাকেজ',
     packageValue: 'com.sagormajomder.helpmyself',
     developerLabel: 'ডেভেলপার',
@@ -246,7 +255,7 @@ export const PRIVACY_POLICY_CONTENT: Record<AppLanguage, PrivacyPolicyDocument> 
         ],
         dataTable: [
           {
-            category: 'ফোকাস রুটিন, অ্যাপ সেটিংস এবং সেশন হিস্ট্রি লগ',
+            category: 'ফোকাস রুটিন (দৈনিক সময়সীমা ও মোট সময় প্রোফাইল), অ্যাপ সেটিংস এবং সেশন হিস্ট্রি লগ',
             whenCollected: 'সবসময় (অ্যাপ ব্যবহারের সময়)',
             whereStored:
               'আপনার ডিভাইসে (SQLite ও লোকাল কী-ভ্যালু স্টোরেজ), এবং ঐচ্ছিকভাবে আপনার Google Drive appDataFolder-এ',
@@ -259,6 +268,12 @@ export const PRIVACY_POLICY_CONTENT: Record<AppLanguage, PrivacyPolicyDocument> 
             whenCollected: 'শুধুমাত্র Continue with Google বা Sign in with Google চাপলে',
             whereStored: 'আপনার সাইন-ইন অবস্থা দেখাতে লোকালি ডিভাইসে',
             purpose: 'সেশন যাচাই করা এবং Settings-এ সংযুক্ত Google অ্যাকাউন্ট প্রদর্শন করা',
+          },
+          {
+            category: 'ডিভাইস লেবেল (ডিভাইসের মডেল বা প্ল্যাটফর্মের নাম)',
+            whenCollected: 'শুধুমাত্র Google Drive appDataFolder-এ সিঙ্ক করার সময়',
+            whereStored: 'আপনার Google Drive appDataFolder-এর help-myself-cloud-v1.json ফাইলের ভেতরে',
+            purpose: 'কোন ডিভাইস থেকে সর্বশেষ ক্লাউড ব্যাকআপ সেভ হয়েছে তা চিহ্নিত করা',
           },
           {
             category: 'পোর্টেবল JSON ব্যাকআপ ফাইল (.json)',
@@ -318,11 +333,13 @@ export const PRIVACY_POLICY_CONTENT: Record<AppLanguage, PrivacyPolicyDocument> 
         bullets: [
           'Notifications (POST_NOTIFICATIONS): কুইক অ্যাকশন বাটনসহ ফোকাস ও রেস্ট শেষ হওয়ার অ্যালার্ট দেখায়।',
           'Alarms & Reminders (SCHEDULE_EXACT_ALARM): ফোন লক থাকলেও ঠিক সময়ে নির্ধারিত ফোকাস ও বিরতির অ্যালার্ম বাজা নিশ্চিত করে।',
+          'Run at Startup (RECEIVE_BOOT_COMPLETED): ফোন রিস্টার্ট হওয়ার পর পূর্বে নির্ধারিত ফোকাস ও বিরতির অ্যালার্ম স্বয়ংক্রিয়ভাবে রিস্টোর করে।',
+          'Short Wake Lock (WAKE_LOCK): স্ক্রিন লক থাকা অবস্থায় ব্যাকগ্রাউন্ড ভয়েস অ্যানাউন্সমেন্ট সম্পূর্ণ হওয়া পর্যন্ত স্বল্প সময়ের জন্য (সর্বোচ্চ ১৮ সেকেন্ড) ডিভাইস সক্রিয় রাখে।',
           'Vibration & Audio Settings (VIBRATE, MODIFY_AUDIO_SETTINGS): আপনার ইন-অ্যাপ সেটিংস অনুযায়ী অ্যালার্ম সাউন্ড ও ভাইব্রেশন চালায়।',
-          'Network Access (INTERNET): শুধুমাত্র Google দিয়ে সাইন-ইন বা Google Drive ব্যাকআপ সিঙ্ক/ডিলিট করার সময় ব্যবহৃত হয়। মূল অফলাইন টাইমার ইন্টারনেট ছাড়াই চলে।',
+          'Network Access (INTERNET, ACCESS_NETWORK_STATE): শুধুমাত্র Google দিয়ে সাইন-ইন বা Google Drive ব্যাকআপ সিঙ্ক/ডিলিট করার সময় ব্যবহৃত হয়। মূল অফলাইন টাইমার ইন্টারনেট ছাড়াই চলে।',
         ],
         highlight:
-          'Help Myself কখনোই মাইক্রোফোন, ক্যামেরা, কন্টাক্টস বা লোকেশন পারমিশন চায় না।',
+          'Help Myself কখনোই মাইক্রোফোন, ক্যামেরা, কন্টাক্টস, লোকেশন বা স্টোরেজ পারমিশন চায় না।',
       },
       {
         id: 'sharing-security',

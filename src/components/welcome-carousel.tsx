@@ -26,6 +26,7 @@ import Svg, { Circle } from 'react-native-svg';
 import { getCardStyle, Radius, Spacing } from '@/constants/theme';
 import { useFocus } from '@/context/focus-context';
 import { useResolvedColorScheme, useTheme } from '@/hooks/use-theme';
+import { formatCompactDurationText } from '@/i18n/translations';
 import { playAlarmFeedback, stopAlarmSound } from '@/services/sound-service';
 import { speakAnnouncement, stopSpeech } from '@/services/speech-service';
 import { DEFAULT_PROFILES } from '@/services/storage-service';
@@ -79,16 +80,9 @@ const MINI_RADIUS = (MINI_RING_SIZE - MINI_STROKE) / 2;
 const MINI_CIRCUMFERENCE = 2 * Math.PI * MINI_RADIUS;
 const TOTAL_SLIDES = 5;
 const ALARMS_SLIDE_INDEX = 2;
+const SLIDE_IDS = ['focus', 'schedule', 'alarms', 'stats', 'sync'] as const;
 
 const SAMPLE_WEEK_MINUTES = [55, 95, 75, 130, 105, 150, 85] as const;
-
-function formatMinutesCompact(minutes: number): string {
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  if (h === 0) return `${m}m`;
-  if (m === 0) return `${h}h`;
-  return `${h}h ${m}m`;
-}
 
 interface WelcomeCarouselProps {
   selectedRhythm: StarterRhythmId;
@@ -118,7 +112,7 @@ export function WelcomeCarousel({
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
   const [activeSlide, setActiveSlide] = useState(0);
   const [previewPlaying, setPreviewPlaying] = useState(false);
-  const [selectedScheduleMode, setSelectedScheduleMode] = useState<'auto' | 'manual' | 'overnight'>('auto');
+  const [selectedScheduleMode, setSelectedScheduleMode] = useState<'auto' | 'manual' | 'overnight' | 'duration'>('auto');
   const [previewDays, setPreviewDays] = useState<boolean[]>([true, true, true, true, true, false, false]);
   const [selectedStatBar, setSelectedStatBar] = useState(5);
   const [selectedSyncFeature, setSelectedSyncFeature] = useState<'sync' | 'backup' | 'guest'>('sync');
@@ -126,6 +120,11 @@ export function WelcomeCarousel({
   const scrollGuardTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hasAutoPromptedNotifRef = useRef(false);
   const isProgrammaticScrollRef = useRef(false);
+  const activeSlideRef = useRef(0);
+
+  useEffect(() => {
+    activeSlideRef.current = activeSlide;
+  }, [activeSlide]);
 
   const activeRhythmOption =
     STARTER_RHYTHMS.find((r) => r.id === selectedRhythm) ?? STARTER_RHYTHMS[2];
@@ -170,6 +169,15 @@ export function WelcomeCarousel({
       void requestNotificationsWithSync(false);
     }
   }, [activeSlide, notificationsGranted, requestNotificationsWithSync]);
+
+  useEffect(() => {
+    if (stageSize.width > 0 && activeSlideRef.current > 0) {
+      scrollRef.current?.scrollTo({
+        x: activeSlideRef.current * stageSize.width,
+        animated: false,
+      });
+    }
+  }, [stageSize.width]);
 
   useEffect(() => {
     return () => {
@@ -316,7 +324,7 @@ export function WelcomeCarousel({
   ];
 
   const scheduleModeOptions: {
-    id: 'auto' | 'manual' | 'overnight';
+    id: 'auto' | 'manual' | 'overnight' | 'duration';
     icon: React.ComponentProps<typeof SymbolView>['name'];
     title: string;
     desc: string;
@@ -346,6 +354,14 @@ export function WelcomeCarousel({
       desc: t.auth.scheduleChipOvernightDesc,
       tint: theme.accentPurple,
       softBg: theme.accentPurpleSoft,
+    },
+    {
+      id: 'duration',
+      icon: { ios: 'hourglass', android: 'hourglass_top', web: 'hourglass_top' },
+      title: t.auth.scheduleChipDuration,
+      desc: t.auth.scheduleChipDurationDesc,
+      tint: theme.coral,
+      softBg: theme.coralSoft,
     },
   ];
 
@@ -447,14 +463,14 @@ export function WelcomeCarousel({
           const stepSoft = slideMeta[idx].soft;
           return (
             <Pressable
-              key={label}
+              key={SLIDE_IDS[idx]}
               onPress={() => goToSlide(idx)}
               accessibilityRole="tab"
               accessibilityState={{ selected }}
               accessibilityLabel={`${idx + 1}. ${label}`}
               style={({ pressed }) => [
                 styles.stepTab,
-                selected && { flex: 2.5, backgroundColor: theme.surface },
+                selected && { flex: 2.8, backgroundColor: theme.surface },
                 selected && cardStyle,
                 pressed && styles.pressed,
               ]}>
@@ -509,7 +525,7 @@ export function WelcomeCarousel({
             scrollEventThrottle={16}>
             {slideMeta.map((meta, idx) => (
               <View
-                key={meta.badge}
+                key={SLIDE_IDS[idx]}
                 style={{ width: stageSize.width, height: stageSize.height }}>
                 <ScrollView
                   nestedScrollEnabled
@@ -527,183 +543,6 @@ export function WelcomeCarousel({
                             scheme === 'dark' ? `${meta.tint}3D` : `${meta.tint}26`,
                         },
                       ]}>
-                      {idx === 0 && (
-                        <Image
-                          source={require('@/assets/images/welcome-focus.png')}
-                          style={styles.illustration}
-                          contentFit="contain"
-                          transition={220}
-                        />
-                      )}
-
-                      {idx === 1 && (
-                        <View style={styles.stagePreviewWrap}>
-                          <View style={styles.scheduleTimeCards}>
-                            <View
-                              style={[
-                                styles.scheduleTimeChip,
-                                { backgroundColor: theme.surface, borderColor: theme.border },
-                              ]}>
-                              <ThemedText style={styles.miniChipCaption} themeColor="textSecondary">
-                                {t.schedule.startTime}
-                              </ThemedText>
-                              <ThemedText type="smallBold" style={{ color: theme.primary }}>
-                                {selectedScheduleMode === 'overnight' ? '8:00 PM' : '9:00 AM'}
-                              </ThemedText>
-                            </View>
-                            <SymbolView
-                              name={{
-                                ios: 'arrow.right',
-                                android: 'arrow_forward',
-                                web: 'arrow_forward',
-                              }}
-                              size={16}
-                              tintColor={theme.teal}
-                            />
-                            <View
-                              style={[
-                                styles.scheduleTimeChip,
-                                { backgroundColor: theme.surface, borderColor: theme.border },
-                              ]}>
-                              <ThemedText style={styles.miniChipCaption} themeColor="textSecondary">
-                                {t.schedule.endTime}
-                              </ThemedText>
-                              <ThemedText type="smallBold" style={{ color: theme.teal }}>
-                                {selectedScheduleMode === 'overnight' ? '2:00 AM' : '11:00 PM'}
-                              </ThemedText>
-                            </View>
-                          </View>
-
-                          <View style={styles.miniDaysRow}>
-                            {t.schedule.daysShort.map((day, dIdx) => {
-                              const on = previewDays[dIdx] ?? false;
-                              return (
-                                <Pressable
-                                  key={day}
-                                  onPress={() => togglePreviewDay(dIdx)}
-                                  style={({ pressed }) => [
-                                    styles.miniDayPill,
-                                    {
-                                      backgroundColor: on ? theme.teal : theme.surface,
-                                      borderColor: on ? theme.teal : theme.border,
-                                    },
-                                    pressed && styles.pressed,
-                                  ]}>
-                                  <ThemedText
-                                    style={[
-                                      styles.miniDayText,
-                                      { color: on ? '#FFFFFF' : theme.textSecondary },
-                                    ]}
-                                    numberOfLines={1}
-                                    adjustsFontSizeToFit
-                                    minimumFontScale={0.75}>
-                                    {day}
-                                  </ThemedText>
-                                </Pressable>
-                              );
-                            })}
-                          </View>
-                        </View>
-                      )}
-
-                      {idx === 2 && (
-                        <Image
-                          source={require('@/assets/images/welcome-alarms.png')}
-                          style={styles.illustration}
-                          contentFit="contain"
-                          transition={220}
-                        />
-                      )}
-
-                      {idx === 3 && (
-                        <View style={styles.stagePreviewWrap}>
-                          <View style={styles.miniStatsRow}>
-                            <View
-                              style={[
-                                styles.miniStatTile,
-                                { backgroundColor: theme.surface, borderColor: theme.border },
-                              ]}>
-                              <ThemedText style={[styles.miniStatNum, { color: theme.primary }]}>
-                                {formatMinutesCompact(selectedDayMinutes)}
-                              </ThemedText>
-                              <ThemedText
-                                style={styles.miniStatLbl}
-                                themeColor="textSecondary"
-                                numberOfLines={1}>
-                                {selectedDayLabel} · {t.auth.statsPreviewToday}
-                              </ThemedText>
-                            </View>
-                            <View
-                              style={[
-                                styles.miniStatTile,
-                                { backgroundColor: theme.surface, borderColor: theme.border },
-                              ]}>
-                              <ThemedText style={[styles.miniStatNum, { color: theme.coral }]}>
-                                5 {t.stats.daysUnit}
-                              </ThemedText>
-                              <ThemedText
-                                style={styles.miniStatLbl}
-                                themeColor="textSecondary"
-                                numberOfLines={1}>
-                                {t.auth.statsPreviewStreak}
-                              </ThemedText>
-                            </View>
-                          </View>
-
-                          <View style={styles.miniChartRow}>
-                            {SAMPLE_WEEK_MINUTES.map((mins, barIdx) => {
-                              const pct = Math.round((mins / maxSampleMinutes) * 100);
-                              const activeBar = barIdx === selectedStatBar;
-                              return (
-                                <Pressable
-                                  key={barIdx}
-                                  onPress={() => {
-                                    triggerSelectionHaptic();
-                                    setSelectedStatBar(barIdx);
-                                  }}
-                                  style={styles.miniBarCol}>
-                                  <View style={styles.miniBarTrack}>
-                                    <View
-                                      style={[
-                                        styles.miniBarFill,
-                                        {
-                                          height: `${pct}%`,
-                                          backgroundColor: activeBar
-                                            ? theme.coral
-                                            : theme.primary + '55',
-                                        },
-                                      ]}
-                                    />
-                                  </View>
-                                  <ThemedText
-                                    style={[
-                                      styles.miniBarDayLbl,
-                                      {
-                                        color: activeBar ? theme.coral : theme.textMuted,
-                                        fontWeight: activeBar ? '800' : '600',
-                                      },
-                                    ]}
-                                    numberOfLines={1}
-                                    adjustsFontSizeToFit
-                                    minimumFontScale={0.75}>
-                                    {t.schedule.daysShort[barIdx] ?? ''}
-                                  </ThemedText>
-                                </Pressable>
-                              );
-                            })}
-                          </View>
-                        </View>
-                      )}
-
-                      {idx === 4 && (
-                        <Image
-                          source={require('@/assets/images/welcome-sync.png')}
-                          style={styles.illustration}
-                          contentFit="contain"
-                          transition={220}
-                        />
-                      )}
-
                       <View
                         style={[
                           styles.floatingBadge,
@@ -712,27 +551,262 @@ export function WelcomeCarousel({
                         <View style={[styles.badgeDot, { backgroundColor: meta.tint }]} />
                         <ThemedText
                           style={[styles.floatingBadgeText, { color: meta.tint }]}
-                          numberOfLines={1}>
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                          minimumFontScale={0.82}>
                           {meta.badge}
                         </ThemedText>
+                      </View>
+
+                      <View style={styles.stageBody}>
+                        {idx === 0 && (
+                          <Image
+                            source={require('@/assets/images/welcome-focus.webp')}
+                            style={styles.illustration}
+                            contentFit="contain"
+                            transition={220}
+                          />
+                        )}
+
+                        {idx === 1 && (
+                          <View style={styles.stagePreviewWrap}>
+                            {selectedScheduleMode === 'duration' ? (
+                              <View
+                                style={[
+                                  styles.durationPreviewCard,
+                                  {
+                                    backgroundColor: theme.surface,
+                                    borderColor: theme.coral + '55',
+                                  },
+                                ]}>
+                                <ThemedText
+                                  style={styles.miniChipCaption}
+                                  themeColor="textSecondary"
+                                  numberOfLines={1}
+                                  adjustsFontSizeToFit
+                                  minimumFontScale={0.85}>
+                                  {t.schedule.modeDuration}
+                                </ThemedText>
+                                <ThemedText
+                                  type="smallBold"
+                                  style={[styles.durationPreviewTargetText, { color: theme.coral }]}
+                                  numberOfLines={1}
+                                  adjustsFontSizeToFit
+                                  minimumFontScale={0.85}>
+                                  {t.auth.durationPreviewTarget}
+                                </ThemedText>
+                                <ThemedText
+                                  style={styles.miniChipCaption}
+                                  themeColor="textSecondary"
+                                  numberOfLines={1}
+                                  adjustsFontSizeToFit
+                                  minimumFontScale={0.82}>
+                                  {t.auth.durationPreviewAnytime}
+                                </ThemedText>
+                              </View>
+                            ) : (
+                              <>
+                                <View style={styles.scheduleTimeCards}>
+                                  <View
+                                    style={[
+                                      styles.scheduleTimeChip,
+                                      { backgroundColor: theme.surface, borderColor: theme.border },
+                                    ]}>
+                                    <ThemedText style={styles.miniChipCaption} themeColor="textSecondary">
+                                      {t.schedule.startTime}
+                                    </ThemedText>
+                                    <ThemedText
+                                      type="smallBold"
+                                      style={[styles.scheduleTimeValue, { color: theme.primary }]}
+                                      numberOfLines={1}
+                                      adjustsFontSizeToFit
+                                      minimumFontScale={0.82}>
+                                      {selectedScheduleMode === 'overnight' ? '8:00 PM' : '9:00 AM'}
+                                    </ThemedText>
+                                  </View>
+                                  <SymbolView
+                                    name={{
+                                      ios: 'arrow.right',
+                                      android: 'arrow_forward',
+                                      web: 'arrow_forward',
+                                    }}
+                                    size={16}
+                                    tintColor={theme.teal}
+                                  />
+                                  <View
+                                    style={[
+                                      styles.scheduleTimeChip,
+                                      { backgroundColor: theme.surface, borderColor: theme.border },
+                                    ]}>
+                                    <ThemedText style={styles.miniChipCaption} themeColor="textSecondary">
+                                      {t.schedule.endTime}
+                                    </ThemedText>
+                                    <ThemedText
+                                      type="smallBold"
+                                      style={[styles.scheduleTimeValue, { color: theme.teal }]}
+                                      numberOfLines={1}
+                                      adjustsFontSizeToFit
+                                      minimumFontScale={0.82}>
+                                      {selectedScheduleMode === 'overnight' ? '2:00 AM' : '11:00 PM'}
+                                    </ThemedText>
+                                  </View>
+                                </View>
+
+                                <View style={styles.miniDaysRow}>
+                                  {t.schedule.daysShort.map((day, dIdx) => {
+                                    const on = previewDays[dIdx] ?? false;
+                                    return (
+                                      <Pressable
+                                        key={dIdx}
+                                        onPress={() => togglePreviewDay(dIdx)}
+                                        style={({ pressed }) => [
+                                          styles.miniDayPill,
+                                          {
+                                            backgroundColor: on ? theme.teal : theme.surface,
+                                            borderColor: on ? theme.teal : theme.border,
+                                          },
+                                          pressed && styles.pressed,
+                                        ]}>
+                                        <ThemedText
+                                          style={[
+                                            styles.miniDayText,
+                                            { color: on ? '#FFFFFF' : theme.textSecondary },
+                                          ]}
+                                          numberOfLines={1}
+                                          adjustsFontSizeToFit
+                                          minimumFontScale={0.68}>
+                                          {day}
+                                        </ThemedText>
+                                      </Pressable>
+                                    );
+                                  })}
+                                </View>
+                              </>
+                            )}
+                          </View>
+                        )}
+
+                        {idx === 2 && (
+                          <Image
+                            source={require('@/assets/images/welcome-alarms.webp')}
+                            style={styles.illustration}
+                            contentFit="contain"
+                            transition={220}
+                          />
+                        )}
+
+                        {idx === 3 && (
+                          <View style={styles.stagePreviewWrap}>
+                            <View style={styles.miniStatsRow}>
+                              <View
+                                style={[
+                                  styles.miniStatTile,
+                                  { backgroundColor: theme.surface, borderColor: theme.border },
+                                ]}>
+                                <ThemedText
+                                  style={[styles.miniStatNum, { color: theme.primary }]}
+                                  numberOfLines={1}
+                                  adjustsFontSizeToFit
+                                  minimumFontScale={0.82}>
+                                  {formatCompactDurationText(selectedDayMinutes, settings.language)}
+                                </ThemedText>
+                                <ThemedText
+                                  style={styles.miniStatLbl}
+                                  themeColor="textSecondary"
+                                  numberOfLines={1}
+                                  adjustsFontSizeToFit
+                                  minimumFontScale={0.75}>
+                                  {selectedDayLabel} · {t.auth.statsPreviewToday}
+                                </ThemedText>
+                              </View>
+                              <View
+                                style={[
+                                  styles.miniStatTile,
+                                  { backgroundColor: theme.surface, borderColor: theme.border },
+                                ]}>
+                                <ThemedText
+                                  style={[styles.miniStatNum, { color: theme.coral }]}
+                                  numberOfLines={1}
+                                  adjustsFontSizeToFit
+                                  minimumFontScale={0.82}>
+                                  5 {t.stats.daysUnit}
+                                </ThemedText>
+                                <ThemedText
+                                  style={styles.miniStatLbl}
+                                  themeColor="textSecondary"
+                                  numberOfLines={1}
+                                  adjustsFontSizeToFit
+                                  minimumFontScale={0.75}>
+                                  {t.auth.statsPreviewStreak}
+                                </ThemedText>
+                              </View>
+                            </View>
+
+                            <View style={styles.miniChartRow}>
+                              {SAMPLE_WEEK_MINUTES.map((mins, barIdx) => {
+                                const pct = Math.round((mins / maxSampleMinutes) * 100);
+                                const activeBar = barIdx === selectedStatBar;
+                                return (
+                                  <Pressable
+                                    key={barIdx}
+                                    onPress={() => {
+                                      triggerSelectionHaptic();
+                                      setSelectedStatBar(barIdx);
+                                    }}
+                                    style={styles.miniBarCol}>
+                                    <View style={styles.miniBarTrack}>
+                                      <View
+                                        style={[
+                                          styles.miniBarFill,
+                                          {
+                                            height: `${pct}%`,
+                                            backgroundColor: activeBar
+                                              ? theme.coral
+                                              : theme.primary + '55',
+                                          },
+                                        ]}
+                                      />
+                                    </View>
+                                    <ThemedText
+                                      style={[
+                                        styles.miniBarDayLbl,
+                                        {
+                                          color: activeBar ? theme.coral : theme.textMuted,
+                                          fontWeight: activeBar ? '800' : '600',
+                                        },
+                                      ]}
+                                      numberOfLines={1}
+                                      adjustsFontSizeToFit
+                                      minimumFontScale={0.68}>
+                                      {t.schedule.daysShort[barIdx] ?? ''}
+                                    </ThemedText>
+                                  </Pressable>
+                                );
+                              })}
+                            </View>
+                          </View>
+                        )}
+
+                        {idx === 4 && (
+                          <Image
+                            source={require('@/assets/images/welcome-sync.webp')}
+                            style={styles.illustration}
+                            contentFit="contain"
+                            transition={220}
+                          />
+                        )}
                       </View>
                     </View>
 
                     {/* Title & Description */}
                     <View style={styles.copyWrap}>
-                      <ThemedText
-                        type="subtitle"
-                        style={styles.slideTitle}
-                        numberOfLines={2}
-                        adjustsFontSizeToFit
-                        minimumFontScale={0.84}>
+                      <ThemedText type="subtitle" style={styles.slideTitle}>
                         {meta.title}
                       </ThemedText>
                       <ThemedText
                         type="small"
                         themeColor="textSecondary"
-                        style={styles.slideDesc}
-                        numberOfLines={3}>
+                        style={styles.slideDesc}>
                         {meta.desc}
                       </ThemedText>
                     </View>
@@ -782,13 +856,12 @@ export function WelcomeCarousel({
                           </View>
 
                           <View style={styles.rhythmMetaText}>
-                            <ThemedText type="smallBold" numberOfLines={1}>
+                            <ThemedText type="smallBold">
                               {mode === 'onboarding' ? t.auth.rhythmLabel : t.auth.stepFocus}
                             </ThemedText>
                             <ThemedText
                               type="small"
                               themeColor="textSecondary"
-                              numberOfLines={2}
                               style={styles.summaryLine}>
                               {summaryText}
                             </ThemedText>
@@ -847,8 +920,7 @@ export function WelcomeCarousel({
                           <ThemedText
                             type="small"
                             themeColor="textSecondary"
-                            style={styles.infoPillText}
-                            numberOfLines={1}>
+                            style={styles.infoPillText}>
                             {t.auth.individualNoteChip}
                           </ThemedText>
                         </View>
@@ -864,7 +936,7 @@ export function WelcomeCarousel({
                             borderColor: theme.border,
                           },
                         ]}>
-                        <View style={styles.segmentRow}>
+                        <View style={styles.scheduleGridRow}>
                           {scheduleModeOptions.map((item) => {
                             const active = item.id === selectedScheduleMode;
                             return (
@@ -875,7 +947,7 @@ export function WelcomeCarousel({
                                   setSelectedScheduleMode(item.id);
                                 }}
                                 style={({ pressed }) => [
-                                  styles.segmentPill,
+                                  styles.scheduleGridPill,
                                   {
                                     backgroundColor: active ? item.softBg : theme.surface,
                                     borderColor: active ? item.tint : theme.border,
@@ -911,14 +983,13 @@ export function WelcomeCarousel({
                             />
                           </View>
                           <View style={styles.detailTextWrap}>
-                            <ThemedText type="smallBold" numberOfLines={1}>
+                            <ThemedText type="smallBold">
                               {activeScheduleItem.title}
                             </ThemedText>
                             <ThemedText
                               type="small"
                               themeColor="textSecondary"
-                              style={styles.detailDesc}
-                              numberOfLines={2}>
+                              style={styles.detailDesc}>
                               {activeScheduleItem.desc}
                             </ThemedText>
                           </View>
@@ -937,8 +1008,7 @@ export function WelcomeCarousel({
                           <ThemedText
                             type="small"
                             themeColor="textSecondary"
-                            style={styles.infoPillText}
-                            numberOfLines={1}>
+                            style={styles.infoPillText}>
                             {t.auth.schedulePreviewDays}
                           </ThemedText>
                         </View>
@@ -1086,8 +1156,7 @@ export function WelcomeCarousel({
                             <View style={styles.permActionRow}>
                               <ThemedText
                                 type="small"
-                                style={styles.permLabel}
-                                numberOfLines={2}>
+                                style={styles.permLabel}>
                                 {notificationsGranted
                                   ? t.schedule.notificationsOk
                                   : t.schedule.notificationsMissing}
@@ -1122,8 +1191,7 @@ export function WelcomeCarousel({
                               <View style={[styles.permActionRow, styles.permRowDivider, { borderTopColor: theme.border }]}>
                                 <ThemedText
                                   type="small"
-                                  style={styles.permLabel}
-                                  numberOfLines={2}>
+                                  style={styles.permLabel}>
                                   {exactAlarmGranted
                                     ? t.schedule.exactAlarmOk
                                     : t.schedule.exactAlarmMissing}
@@ -1169,8 +1237,7 @@ export function WelcomeCarousel({
                             <ThemedText
                               type="small"
                               themeColor="textSecondary"
-                              style={styles.infoPillText}
-                              numberOfLines={2}>
+                              style={styles.infoPillText}>
                               {t.auth.webPermNote}
                             </ThemedText>
                           </View>
@@ -1204,14 +1271,13 @@ export function WelcomeCarousel({
                             />
                           </View>
                           <View style={styles.detailTextWrap}>
-                            <ThemedText type="smallBold" numberOfLines={1}>
-                              {selectedDayLabel} · {formatMinutesCompact(selectedDayMinutes)}
+                            <ThemedText type="smallBold">
+                              {selectedDayLabel} · {formatCompactDurationText(selectedDayMinutes, settings.language)}
                             </ThemedText>
                             <ThemedText
                               type="small"
                               themeColor="textSecondary"
-                              style={styles.detailDesc}
-                              numberOfLines={2}>
+                              style={styles.detailDesc}>
                               {t.auth.statsHintTapBar}
                             </ThemedText>
                           </View>
@@ -1230,8 +1296,7 @@ export function WelcomeCarousel({
                           <ThemedText
                             type="small"
                             themeColor="textSecondary"
-                            style={styles.infoPillText}
-                            numberOfLines={1}>
+                            style={styles.infoPillText}>
                             {t.auth.statsPreviewChart}
                           </ThemedText>
                         </View>
@@ -1249,8 +1314,7 @@ export function WelcomeCarousel({
                           <ThemedText
                             type="small"
                             themeColor="textSecondary"
-                            style={styles.infoPillText}
-                            numberOfLines={1}>
+                            style={styles.infoPillText}>
                             {t.auth.statsOfflineBadge}
                           </ThemedText>
                         </View>
@@ -1303,14 +1367,13 @@ export function WelcomeCarousel({
                             />
                           </View>
                           <View style={styles.detailTextWrap}>
-                            <ThemedText type="smallBold" numberOfLines={1}>
+                            <ThemedText type="smallBold">
                               {activeSyncItem.title}
                             </ThemedText>
                             <ThemedText
                               type="small"
                               themeColor="textSecondary"
-                              style={styles.detailDesc}
-                              numberOfLines={2}>
+                              style={styles.detailDesc}>
                               {activeSyncItem.desc}
                             </ThemedText>
                           </View>
@@ -1410,8 +1473,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 5,
     paddingVertical: 6,
-    paddingHorizontal: 7,
+    paddingHorizontal: 6,
     borderRadius: Radius.pill,
+    borderWidth: 1,
+    borderColor: 'transparent',
   },
   stepNumber: {
     width: 18,
@@ -1440,37 +1505,47 @@ const styles = StyleSheet.create({
     paddingBottom: 2,
   },
   slideCard: {
-    flex: 1,
+    flexGrow: 1,
     borderRadius: Radius.xl,
     padding: 13,
     gap: 10,
-    justifyContent: 'space-between',
   },
   artStage: {
     width: '100%',
-    flex: 1,
-    minHeight: 122,
-    maxHeight: 176,
     borderRadius: Radius.lg,
     borderWidth: 1,
+    overflow: 'hidden',
+    padding: 10,
+    gap: 8,
+  },
+  stageBody: {
+    width: '100%',
+    minHeight: 104,
     alignItems: 'center',
     justifyContent: 'center',
-    overflow: 'hidden',
-    position: 'relative',
-    paddingHorizontal: 14,
-    paddingTop: 26,
-    paddingBottom: 10,
   },
   illustration: {
     width: '100%',
-    height: '100%',
+    height: 112,
     maxWidth: 130,
-    maxHeight: 130,
   },
   stagePreviewWrap: {
     width: '100%',
     gap: 8,
     justifyContent: 'center',
+  },
+  durationPreviewCard: {
+    width: '100%',
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    paddingVertical: 11,
+    paddingHorizontal: 12,
+    alignItems: 'center',
+    gap: 3,
+  },
+  durationPreviewTargetText: {
+    fontSize: 16,
+    lineHeight: 22,
   },
   scheduleTimeCards: {
     flexDirection: 'row',
@@ -1480,33 +1555,39 @@ const styles = StyleSheet.create({
   },
   scheduleTimeChip: {
     flex: 1,
+    minWidth: 0,
     borderRadius: Radius.md,
     borderWidth: 1,
     paddingVertical: 6,
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
     alignItems: 'center',
   },
+  scheduleTimeValue: {
+    lineHeight: 20,
+  },
   miniChipCaption: {
-    fontSize: 10,
-    lineHeight: 13,
+    fontSize: 10.5,
+    lineHeight: 15,
   },
   miniDaysRow: {
     flexDirection: 'row',
-    gap: 4,
+    gap: 3,
     justifyContent: 'center',
   },
   miniDayPill: {
     flex: 1,
     paddingVertical: 5,
-    paddingHorizontal: 2,
+    paddingHorizontal: 1,
     borderRadius: Radius.sm,
     borderWidth: 1,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   miniDayText: {
-    fontSize: 9.5,
-    lineHeight: 14,
+    fontSize: 10,
+    lineHeight: 15,
     fontWeight: '700',
+    textAlign: 'center',
   },
   miniStatsRow: {
     flexDirection: 'row',
@@ -1514,28 +1595,30 @@ const styles = StyleSheet.create({
   },
   miniStatTile: {
     flex: 1,
+    minWidth: 0,
     borderRadius: Radius.md,
     borderWidth: 1,
-    paddingVertical: 5,
-    paddingHorizontal: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 6,
     alignItems: 'center',
   },
   miniStatNum: {
     fontSize: 14,
-    lineHeight: 18,
+    lineHeight: 20,
     fontWeight: '800',
     fontVariant: ['tabular-nums'],
   },
   miniStatLbl: {
-    fontSize: 10,
-    lineHeight: 13,
+    fontSize: 10.5,
+    lineHeight: 15,
+    textAlign: 'center',
   },
   miniChartRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    height: 46,
-    gap: 6,
-    paddingHorizontal: 6,
+    height: 54,
+    gap: 4,
+    paddingHorizontal: 2,
   },
   miniBarCol: {
     flex: 1,
@@ -1554,18 +1637,18 @@ const styles = StyleSheet.create({
     minHeight: 6,
   },
   miniBarDayLbl: {
-    fontSize: 9,
-    lineHeight: 13,
+    fontSize: 9.5,
+    lineHeight: 15,
+    textAlign: 'center',
   },
   floatingBadge: {
-    position: 'absolute',
-    top: 8,
-    left: 8,
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 9,
-    paddingVertical: 3,
+    paddingVertical: 4,
     borderRadius: Radius.pill,
     borderWidth: 1,
   },
@@ -1573,26 +1656,29 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
+    flexShrink: 0,
   },
   floatingBadgeText: {
     fontSize: 11,
-    lineHeight: 14,
+    lineHeight: 16,
     fontWeight: '700',
+    flexShrink: 1,
   },
   copyWrap: {
-    gap: 3,
+    gap: 4,
     paddingHorizontal: 2,
   },
   slideTitle: {
     fontSize: 17,
-    lineHeight: 24,
+    lineHeight: 25,
     fontWeight: '800',
   },
   slideDesc: {
     fontSize: 12.5,
-    lineHeight: 19,
+    lineHeight: 19.5,
   },
   bentoBox: {
+    marginTop: 'auto',
     borderRadius: Radius.lg,
     borderWidth: 1,
     padding: 10,
@@ -1622,11 +1708,12 @@ const styles = StyleSheet.create({
   },
   rhythmMetaText: {
     flex: 1,
-    gap: 1,
+    minWidth: 0,
+    gap: 2,
   },
   summaryLine: {
     fontSize: 11.5,
-    lineHeight: 15,
+    lineHeight: 17,
   },
   chipsRow: {
     flexDirection: 'row',
@@ -1635,7 +1722,7 @@ const styles = StyleSheet.create({
   rhythmChip: {
     flex: 1,
     paddingVertical: 6,
-    paddingHorizontal: 4,
+    paddingHorizontal: 5,
     borderRadius: Radius.md,
     borderWidth: 1,
     alignItems: 'center',
@@ -1644,13 +1731,13 @@ const styles = StyleSheet.create({
   },
   rhythmChipRatio: {
     fontSize: 12,
-    lineHeight: 15,
+    lineHeight: 16,
     fontWeight: '800',
     fontVariant: ['tabular-nums'],
   },
   rhythmChipText: {
     fontSize: 10.5,
-    lineHeight: 15,
+    lineHeight: 16,
     fontWeight: '700',
     textAlign: 'center',
   },
@@ -1664,12 +1751,31 @@ const styles = StyleSheet.create({
   },
   infoPillText: {
     flex: 1,
+    minWidth: 0,
     fontSize: 11.5,
-    lineHeight: 16,
+    lineHeight: 17,
   },
   segmentRow: {
     flexDirection: 'row',
     gap: 6,
+  },
+  scheduleGridRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  scheduleGridPill: {
+    flexBasis: '47%',
+    flexGrow: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 6,
+    paddingHorizontal: 6,
+    borderRadius: Radius.md,
+    borderWidth: 1,
   },
   segmentPill: {
     flex: 1,
@@ -1684,8 +1790,9 @@ const styles = StyleSheet.create({
   },
   segmentPillText: {
     fontSize: 11,
-    lineHeight: 16,
+    lineHeight: 17,
     fontWeight: '700',
+    flexShrink: 1,
   },
   detailCard: {
     flexDirection: 'row',
@@ -1705,11 +1812,12 @@ const styles = StyleSheet.create({
   },
   detailTextWrap: {
     flex: 1,
-    gap: 1,
+    minWidth: 0,
+    gap: 2,
   },
   detailDesc: {
     fontSize: 11.5,
-    lineHeight: 16.5,
+    lineHeight: 17.5,
   },
   previewAlarmBtn: {
     width: '100%',
@@ -1724,8 +1832,9 @@ const styles = StyleSheet.create({
   previewAlarmText: {
     color: '#FFFFFF',
     fontSize: 12.5,
-    lineHeight: 18,
+    lineHeight: 20,
     fontWeight: '700',
+    flexShrink: 1,
   },
   toggleRow: {
     flexDirection: 'row',
@@ -1744,8 +1853,9 @@ const styles = StyleSheet.create({
   },
   compactToggleText: {
     fontSize: 11.5,
-    lineHeight: 16,
+    lineHeight: 18,
     fontWeight: '700',
+    flexShrink: 1,
   },
   permSlideBox: {
     borderRadius: Radius.md,
@@ -1766,28 +1876,31 @@ const styles = StyleSheet.create({
   },
   permLabel: {
     flex: 1,
+    minWidth: 0,
     fontSize: 11.5,
-    lineHeight: 15,
+    lineHeight: 17,
   },
   permBadge: {
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: Radius.pill,
+    flexShrink: 0,
   },
   permBadgeText: {
     fontSize: 10.5,
-    lineHeight: 14,
+    lineHeight: 16,
     fontWeight: '700',
   },
   permBtn: {
     paddingHorizontal: 9,
     paddingVertical: 5,
     borderRadius: Radius.sm,
+    flexShrink: 0,
   },
   permBtnText: {
     color: '#FFFFFF',
     fontSize: 11,
-    lineHeight: 14,
+    lineHeight: 16,
     fontWeight: '700',
   },
   syncIconPill: {
@@ -1802,6 +1915,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
     paddingHorizontal: Spacing.one,
     minHeight: 30,
   },
@@ -1818,6 +1932,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    flexShrink: 1,
   },
   prevPill: {
     flexDirection: 'row',
@@ -1830,7 +1945,7 @@ const styles = StyleSheet.create({
   },
   prevPillText: {
     fontSize: 12,
-    lineHeight: 16,
+    lineHeight: 18,
     fontWeight: '700',
   },
   nextPill: {
@@ -1843,7 +1958,7 @@ const styles = StyleSheet.create({
   },
   nextPillText: {
     fontSize: 12,
-    lineHeight: 16,
+    lineHeight: 18,
     fontWeight: '700',
   },
   pressed: {

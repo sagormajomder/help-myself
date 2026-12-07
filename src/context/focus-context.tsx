@@ -1685,9 +1685,12 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
   const selectStarterProfile = useCallback(
     async (id: string) => {
       const now = Date.now();
-      const persisted = await loadProfiles();
+      const [persisted, persistedDeleted] = await Promise.all([
+        loadProfiles(),
+        loadDeletedProfileIds(),
+      ]);
       const baseProfiles = persisted.length > 0 ? persisted : profiles;
-      const nextDeleted = { ...deletedProfileIds };
+      const nextDeleted = { ...persistedDeleted };
       if (nextDeleted[id]) {
         delete nextDeleted[id];
         setDeletedProfileIds(nextDeleted);
@@ -1719,7 +1722,6 @@ export function FocusProvider({ children }: { children: React.ReactNode }) {
     },
     [
       applyNewProfilesAndResync,
-      deletedProfileIds,
       individualTimer,
       notifyDataMutated,
       profiles,

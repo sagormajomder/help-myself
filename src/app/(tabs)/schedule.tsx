@@ -591,11 +591,26 @@ export default function ScheduleScreen() {
                 <Pressable
                   style={[styles.deleteBtn, { backgroundColor: theme.dangerSoft }]}
                   onPress={() => {
-                    const fallback = profiles.find((p) => p.id !== effectiveEditingId);
-                    if (fallback) {
-                      populateFormFromProfile(fallback);
-                    }
-                    void deleteProfile(effectiveEditingId);
+                    const targetId = effectiveEditingId;
+                    const targetName = savedMatch?.name ?? name;
+                    Alert.alert(
+                      t.schedule.deleteConfirmTitle,
+                      t.schedule.deleteConfirmBody.replace('{name}', targetName),
+                      [
+                        { text: t.common.cancel, style: 'cancel' },
+                        {
+                          text: t.schedule.deleteProfile,
+                          style: 'destructive',
+                          onPress: () => {
+                            const fallback = profiles.find((p) => p.id !== targetId);
+                            if (fallback) {
+                              populateFormFromProfile(fallback);
+                            }
+                            void deleteProfile(targetId);
+                          },
+                        },
+                      ]
+                    );
                   }}>
                   <ThemedText
                     style={{ color: theme.danger, fontWeight: '700' }}
