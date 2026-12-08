@@ -12,6 +12,8 @@
       "bundleIdentifier": "com.sagormajomder.helpmyself"
     },
     "android": {
+      "package": "com.sagormajomder.helpmyself",
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#5B4EFF",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -19,14 +21,11 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "permissions": [
-        "android.permission.SCHEDULE_EXACT_ALARM"
-      ],
+      "permissions": ["android.permission.SCHEDULE_EXACT_ALARM"],
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE"
-      ],
-      "package": "com.sagormajomder.helpmyself"
+      ]
     },
     "web": {
       "output": "server",
@@ -88,6 +87,8 @@
         "expo-build-properties",
         {
           "android": {
+            // "buildArchs": ["arm64-v8a","armeabi-v7a"],
+            "buildArchs": ["arm64-v8a"],
             "enableMinifyInReleaseBuilds": true,
             "enableShrinkResourcesInReleaseBuilds": true,
             "extraProguardRules": "-keep class com.sagormajomder.helpmyself.notifications.** { *; }"
